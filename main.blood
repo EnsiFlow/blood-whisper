@@ -177,6 +177,11 @@ pub fn transcribe(mut d: Daemon) -> str needs { TinyAsr, std.mem.Arena } {
     if d.pcm.len() > 0 {
         TinyAsr.tinyasr_file_push(file, d.pcm.view_of())
     }
+    let silence = Vec.with_capacity(8000)
+    for _ in 0..8000 {
+        silence.push(0.0)
+    }
+    TinyAsr.tinyasr_file_push(file, silence.view_of())
     TinyAsr.tinyasr_file_finish(file)
     let text = ""
     loop {
@@ -210,7 +215,8 @@ pub fn stop_recording(mut d: Daemon) -> str needs { std.sys.Process, std.sys.Clo
     if !d.capturing {
         return "ERR not recording"
     }
-    std.time.sleep(std.time.millis(250))
+    run_status("hyprctl", ["reload"])
+    std.time.sleep(std.time.millis(450))
     d.capturing = false
     let old = move d.parecord
     d.parecord = .None
@@ -218,7 +224,6 @@ pub fn stop_recording(mut d: Daemon) -> str needs { std.sys.Process, std.sys.Clo
         .Some(child) => child.abort(),
         .None => (),
     }
-    run_status("hyprctl", ["reload"])
     let raw = try { std.sys.Fs.read(PCM_PATH)? } catch { std.sys.IoError { .. } => return "OK empty" }
     let elapsed_ns = std.sys.Clock.now() - d.recording_start_ns
     let wanted = (elapsed_ns / 1000000) * 16 + 4800
