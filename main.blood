@@ -46,13 +46,14 @@ pub struct Daemon {
     models: u64,
     listener: i32,
     capturing: bool,
+    recording_start_ns: u64,
     parecord: Option<std.sys.IoChild>,
     pcm: Vec<f32>,
 }
 
 impl std.Default for Daemon {
     fn default() -> Daemon {
-        Daemon { models: 0, listener: 0, capturing: false, parecord: .None, pcm: Vec.new() }
+        Daemon { models: 0, listener: 0, capturing: false, recording_start_ns: 0, parecord: .None, pcm: Vec.new() }
     }
 }
 
@@ -136,26 +137,28 @@ pub fn sockaddr_un(path: str) -> (SockaddrUn, u32) {
     (addr, (n + 3).to_u32())
 }
 
-/// `start` : bordure jaune, puis `parecord` détaché vers `/tmp/blood-whisper.pcm`.
-pub fn start_recording(mut d: Daemon) -> str needs { std.sys.Process } {
-    if d.capturing {
-        return "ERR already recording"
-    }
-    run_status("hyprctl", ["eval", "hl.config({ [\"general.col.active_border\"] = \"rgba(ffd700ff)\", general = { border_size = 5 } })"])
+/// Lance `parecord` en capture permanente (16 kHz, mono, 16-bit) vers `/tmp/blood-whisper.pcm`.
+pub fn spawn_parecord() -> Option<std.sys.IoChild> needs { std.sys.Process } {
     let cmd = std.sys.command("parecord")
     std.sys.arg(mut cmd, "--rate=16000")
     std.sys.arg(mut cmd, "--channels=1")
     std.sys.arg(mut cmd, "--format=s16le")
     std.sys.arg(mut cmd, "--raw")
     std.sys.arg(mut cmd, PCM_PATH)
-    let child = try { std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())? } catch { std.sys.IoError { .. } => return "ERR parecord" }
-    let old = move d.parecord
-    d.parecord = .Some(child)
-    match old {
-        .Some(old_child) => old_child.abort(),
-        .None => (),
+    let child = try { std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())? } catch { std.sys.IoError { .. } => return .None }
+    .Some(child)
+}
+
+/// `start` : bordure jaune, puis bascule `is_recording` (capture déjà active, sans latence d'ouverture micro).
+pub fn start_recording(mut d: Daemon) -> str needs { std.sys.Process, std.sys.Clock } {
+    if d.capturing {
+        return "ERR already recording"
     }
-    d.pcm.clear()
+    if d.parecord is .None {
+        return "ERR parecord"
+    }
+    run_status("hyprctl", ["eval", "hl.config({ [\"general.col.active_border\"] = \"rgba(ffd700ff)\", general = { border_size = 5 } })"])
+    d.recording_start_ns = std.sys.Clock.now()
     d.capturing = true
     "OK recording"
 }
@@ -207,23 +210,32 @@ pub fn stop_recording(mut d: Daemon) -> str needs { std.sys.Process, std.sys.Clo
     if !d.capturing {
         return "ERR not recording"
     }
+    std.time.sleep(std.time.millis(250))
+    d.capturing = false
     let old = move d.parecord
     d.parecord = .None
     match old {
         .Some(child) => child.abort(),
         .None => (),
     }
-    d.capturing = false
-    std.time.sleep(std.time.millis(100))
     run_status("hyprctl", ["reload"])
     let raw = try { std.sys.Fs.read(PCM_PATH)? } catch { std.sys.IoError { .. } => return "OK empty" }
+    let elapsed_ns = std.sys.Clock.now() - d.recording_start_ns
+    let wanted = (elapsed_ns / 1000000) * 16 + 4800
+    let total = raw.len() / 2
+    let from = if wanted >= total { 0 } else { total - wanted }
     d.pcm.clear()
-    let n = raw.len() / 2
-    for i in 0..n {
+    for i in from..total {
         let lo = raw[i * 2]
         let hi = raw[i * 2 + 1]
         let sample = ((hi.to_u16() << 8) | lo.to_u16()).to_i16()
         d.pcm.push(sample.to_f32() / 32768.0)
+    }
+    let old2 = move d.parecord
+    d.parecord = spawn_parecord()
+    match old2 {
+        .Some(old_child2) => old_child2.abort(),
+        .None => (),
     }
     let text = transcribe(mut d)
     if text.is_empty() {
@@ -236,8 +248,9 @@ pub fn stop_recording(mut d: Daemon) -> str needs { std.sys.Process, std.sys.Clo
         ""
     }
     wl_copy_text(text)
-    run_status("wtype", ["-M", "ctrl", "v", "-m", "ctrl"])
-    std.time.sleep(std.time.millis(100))
+    std.time.sleep(std.time.millis(50))
+    run_status("wtype", ["-m", "alt", "-M", "ctrl", "-k", "v", "-m", "ctrl"])
+    std.time.sleep(std.time.millis(600))
     if !old_text.is_empty() {
         wl_copy_text(old_text)
     }
@@ -258,7 +271,7 @@ pub fn handle_line(mut d: Daemon, line: str, move conn: std.os.Fd) -> () needs {
 }
 
 /// `daemon` : charge le modèle en RAM et écoute sur `/tmp/blood-whisper.sock`.
-pub fn serve() -> u8 needs { std.sys.Host, std.os.Libc, TinyAsr, UnixSys, std.mem.Arena } {
+pub fn serve() -> u8 needs { std.sys.Host, std.os.Libc, std.sys.Process, std.sys.Clock, TinyAsr, UnixSys, std.mem.Arena } {
     let models = load_models()
     if models == 0 {
         return 1
@@ -281,7 +294,8 @@ pub fn serve() -> u8 needs { std.sys.Host, std.os.Libc, TinyAsr, UnixSys, std.me
         models: models,
         listener: listener_raw,
         capturing: false,
-        parecord: .None,
+        recording_start_ns: 0,
+        parecord: spawn_parecord(),
         pcm: Vec.new(),
     }
     let ready = Vec.with_capacity(64)
