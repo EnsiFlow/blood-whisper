@@ -14,7 +14,7 @@ for pkg in libpulse wl-clipboard wtype curl gzip tar; do
   fi
 done
 
-mkdir -p "$BIN_DIR" "$PLUGIN_DIR"
+mkdir -p "$BIN_DIR"
 TMP_DIR=""
 cleanup() { [ -n "$TMP_DIR" ] && rm -rf "$TMP_DIR"; }
 trap cleanup EXIT
@@ -35,27 +35,36 @@ else
 fi
 
 echo "==> 3. Installation du binaire dans $BIN_DIR..."
+"$BIN_DIR/blood-whisper" quit >/dev/null 2>&1 || true
+for _ in $(seq 1 20); do
+  pgrep -x blood-whisper >/dev/null 2>&1 || break
+  sleep 0.1
+done
 pkill -TERM -x blood-whisper 2>/dev/null || true
-sleep 1
 rm -f "$BIN_DIR/blood-whisper"
 cp "$BIN_SRC" "$BIN_DIR/blood-whisper"
 chmod +x "$BIN_DIR/blood-whisper"
 
 echo "==> 4. Installation du plugin Quickshell Omarchy..."
+rm -rf "$PLUGIN_DIR"
+mkdir -p "$PLUGIN_DIR"
 cp -r "$PLUGIN_SRC/." "$PLUGIN_DIR/"
 
 if [ -f "$SHELL_JSON" ]; then
-  python3 -c '
-import json, os
-p = os.path.expanduser("~/.config/omarchy/shell.json")
-with open(p, "r") as f:
-    data = json.load(f)
+  python3 - "$SHELL_JSON" << 'PY'
+import json, sys
+p = sys.argv[1]
+try:
+    with open(p, "r") as f:
+        data = json.load(f)
+except (json.JSONDecodeError, OSError):
+    data = {}
 plugins = data.setdefault("plugins", [])
 if not any(item.get("id") == "blood.whisper" for item in plugins):
     plugins.append({"id": "blood.whisper", "enabled": True})
-with open(p, "w") as f:
-    json.dump(data, f, indent=2)
-'
+    with open(p, "w") as f:
+        json.dump(data, f, indent=2)
+PY
 else
   echo "Avertissement : shell.json absent, plugin non enregistré dans la barre."
 fi

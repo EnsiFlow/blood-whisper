@@ -9,12 +9,14 @@
 #include <stdint.h>
 #include <time.h>
 #include <math.h>
+#include <unistd.h>
 #include "tinyasr.h"
 
 #define SAMPLE_RATE 16000
 #define CHUNK_SAMPLES 160
 #define PREBUF_SAMPLES 4800
 #define MAX_REC_SAMPLES (SAMPLE_RATE * 120)
+#define INV_32768 (1.0f / 32768.0f)
 
 #define AUDIO_OK 0
 #define AUDIO_ERR 1
@@ -32,19 +34,68 @@ static int g_read_error = 0;
 static int g_too_long = 0;
 static unsigned long g_stop_seq = 0;
 static unsigned long g_stop_ack = 0;
-static float g_prebuf[PREBUF_SAMPLES];
+static int16_t g_prebuf[PREBUF_SAMPLES];
 static unsigned long g_pre_pos = 0;
 static int g_pre_full = 0;
 static float *g_rec = NULL;
 static unsigned long g_rec_len = 0;
 static unsigned long g_drain_pos = 0; /* next sample not yet drained for streaming */
 
+static float convert_and_rms(const int16_t *src, float *dst, int n) {
+    float sum_sq = 0.0f;
+    for (int i = 0; i < n; i++) {
+        float s = (float)src[i] * INV_32768;
+        dst[i] = s;
+        sum_sq += s * s;
+    }
+    float raw = sqrtf((sum_sq / (float)n) * 3.0f);
+    return raw > 1.0f ? 1.0f : raw;
+}
+
+static void convert_only(const int16_t *src, float *dst, unsigned long n) {
+    for (unsigned long i = 0; i < n; i++) {
+        dst[i] = (float)src[i] * INV_32768;
+    }
+}
+
+static void prebuf_push_locked(const int16_t *src, unsigned long n) {
+    unsigned long first = PREBUF_SAMPLES - g_pre_pos;
+    if (n < first) {
+        memcpy(g_prebuf + g_pre_pos, src, n * sizeof(int16_t));
+        g_pre_pos += n;
+    } else {
+        memcpy(g_prebuf + g_pre_pos, src, first * sizeof(int16_t));
+        unsigned long rem = n - first;
+        if (rem > 0) {
+            memcpy(g_prebuf, src + first, rem * sizeof(int16_t));
+        }
+        g_pre_pos = rem;
+        g_pre_full = 1;
+    }
+}
+
+static void wait_stop_ack_locked(void) {
+    if (g_worker_done || !atomic_load_explicit(&g_running, memory_order_acquire) || g_stop_ack >= g_stop_seq) {
+        return;
+    }
+    struct timespec deadline;
+    clock_gettime(CLOCK_REALTIME, &deadline);
+    deadline.tv_sec += 2;
+    while (g_stop_ack < g_stop_seq && !g_worker_done) {
+        if (pthread_cond_timedwait(&g_stop_cond, &g_lock, &deadline) == ETIMEDOUT) {
+            g_read_error = 1;
+            g_stop_ack = g_stop_seq; /* prevent double wait in audio_copy */
+            break;
+        }
+    }
+}
+
 static void *audio_worker(void *arg) {
     pa_simple *pa = (pa_simple *)arg;
     pthread_mutex_lock(&g_lock);
     if (!pa) {
         g_stream_error = 1;
-        atomic_store(&g_recording, 0);
+        atomic_store_explicit(&g_recording, 0, memory_order_release);
         g_worker_done = 1;
         g_stop_ack = g_stop_seq;
         pthread_cond_broadcast(&g_stop_cond);
@@ -54,56 +105,65 @@ static void *audio_worker(void *arg) {
     pthread_mutex_unlock(&g_lock);
 
     int16_t buf[CHUNK_SAMPLES];
+    float fbuf[CHUNK_SAMPLES];
     int err = 0;
-    while (atomic_load(&g_running)) {
+
+    while (atomic_load_explicit(&g_running, memory_order_acquire)) {
         if (pa_simple_read(pa, buf, sizeof(buf), &err) < 0) {
             fprintf(stderr, "blood-whisper: audio read error: %s\n", pa_strerror(err));
             pthread_mutex_lock(&g_lock);
             g_read_error = 1;
-            atomic_store(&g_recording, 0);
+            atomic_store_explicit(&g_recording, 0, memory_order_release);
+            atomic_store_explicit(&g_level, 0.0f, memory_order_relaxed);
             g_worker_done = 1;
             g_stop_ack = g_stop_seq;
             pthread_cond_broadcast(&g_stop_cond);
             pthread_mutex_unlock(&g_lock);
             break;
         }
-        {
-            // RMS of this chunk, compressed with a sqrt curve so quiet
-            // speech still moves the capsule and loud peaks saturate.
-            double sum_sq = 0.0;
-            for (int i = 0; i < CHUNK_SAMPLES; i++) {
-                double s = (double)buf[i] / 32768.0;
-                sum_sq += s * s;
-            }
-            float raw = sqrtf((float)(sum_sq / CHUNK_SAMPLES) * 3.0f);
-            if (raw > 1.0f) raw = 1.0f;
-            float prev = atomic_load(&g_level);
-            atomic_store(&g_level, 0.65f * raw + 0.35f * prev);
+
+        int was_rec = atomic_load_explicit(&g_recording, memory_order_relaxed);
+        int converted = 0;
+        float raw_level = 0.0f;
+        if (was_rec) {
+            raw_level = convert_and_rms(buf, fbuf, CHUNK_SAMPLES);
+            converted = 1;
         }
+
         pthread_mutex_lock(&g_lock);
-        for (int i = 0; i < CHUNK_SAMPLES; i++) {
-            float s = (float)buf[i] / 32768.0f;
-            if (atomic_load(&g_recording)) {
-                if (g_rec_len >= MAX_REC_SAMPLES) {
-                    g_too_long = 1;
-                    atomic_store(&g_recording, 0);
-                    break;
-                }
-                g_rec[g_rec_len++] = s;
-            } else {
-                g_prebuf[g_pre_pos++] = s;
-                if (g_pre_pos >= PREBUF_SAMPLES) { g_pre_pos = 0; g_pre_full = 1; }
+        int rec = atomic_load_explicit(&g_recording, memory_order_relaxed);
+        if (rec) {
+            if (!converted) {
+                raw_level = convert_and_rms(buf, fbuf, CHUNK_SAMPLES);
             }
+            unsigned long space = MAX_REC_SAMPLES - g_rec_len;
+            unsigned long take = (unsigned long)CHUNK_SAMPLES <= space ? (unsigned long)CHUNK_SAMPLES : space;
+            if (take > 0) {
+                memcpy(g_rec + g_rec_len, fbuf, take * sizeof(float));
+                g_rec_len += take;
+            }
+            if (take < (unsigned long)CHUNK_SAMPLES) {
+                g_too_long = 1;
+                atomic_store_explicit(&g_recording, 0, memory_order_release);
+                atomic_store_explicit(&g_level, 0.0f, memory_order_relaxed);
+                rec = 0;
+            } else {
+                float prev = atomic_load_explicit(&g_level, memory_order_relaxed);
+                atomic_store_explicit(&g_level, 0.65f * raw_level + 0.35f * prev, memory_order_relaxed);
+            }
+        } else {
+            prebuf_push_locked(buf, CHUNK_SAMPLES);
         }
-        if (!atomic_load(&g_recording)) {
+        if (!rec && g_stop_ack < g_stop_seq) {
             g_stop_ack = g_stop_seq;
             pthread_cond_broadcast(&g_stop_cond);
         }
         pthread_mutex_unlock(&g_lock);
     }
+
     pthread_mutex_lock(&g_lock);
-    atomic_store(&g_recording, 0);
-    atomic_store(&g_level, 0.0f);
+    atomic_store_explicit(&g_recording, 0, memory_order_release);
+    atomic_store_explicit(&g_level, 0.0f, memory_order_relaxed);
     g_worker_done = 1;
     g_stop_ack = g_stop_seq;
     pthread_cond_broadcast(&g_stop_cond);
@@ -113,7 +173,7 @@ static void *audio_worker(void *arg) {
 }
 
 int blood_whisper_audio_init(void) {
-    if (atomic_load(&g_running)) return 1;
+    if (atomic_load_explicit(&g_running, memory_order_acquire)) return 1;
     g_rec = (float *)malloc(MAX_REC_SAMPLES * sizeof(float));
     if (!g_rec) return 0;
 
@@ -128,22 +188,24 @@ int blood_whisper_audio_init(void) {
     if (!pa) fprintf(stderr, "blood-whisper: audio stream error: %s\n", pa_strerror(pa_err));
 
     pthread_mutex_lock(&g_lock);
-    atomic_store(&g_running, 1);
-    atomic_store(&g_recording, 0);
+    atomic_store_explicit(&g_running, 1, memory_order_release);
+    atomic_store_explicit(&g_recording, 0, memory_order_release);
+    atomic_store_explicit(&g_level, 0.0f, memory_order_relaxed);
     g_worker_done = 0;
-    g_stream_error = 0;
+    g_stream_error = pa ? 0 : 1;
     g_read_error = 0;
     g_too_long = 0;
     g_pre_pos = 0;
     g_pre_full = 0;
+    g_rec_len = 0;
+    g_drain_pos = 0;
     g_stop_seq = 0;
     g_stop_ack = 0;
-    if (!pa) g_stream_error = 1;
     pthread_mutex_unlock(&g_lock);
 
     if (pthread_create(&g_thread, NULL, audio_worker, pa) != 0) {
         pthread_mutex_lock(&g_lock);
-        atomic_store(&g_running, 0);
+        atomic_store_explicit(&g_running, 0, memory_order_release);
         pthread_mutex_unlock(&g_lock);
         if (pa) pa_simple_free(pa);
         free(g_rec);
@@ -155,7 +217,7 @@ int blood_whisper_audio_init(void) {
 
 int blood_whisper_audio_start(void) {
     pthread_mutex_lock(&g_lock);
-    if (!atomic_load(&g_running)) {
+    if (!atomic_load_explicit(&g_running, memory_order_acquire) || !g_rec) {
         pthread_mutex_unlock(&g_lock);
         return AUDIO_ERR;
     }
@@ -163,11 +225,13 @@ int blood_whisper_audio_start(void) {
     g_rec_len = 0;
     if (g_pre_full) {
         unsigned long tail = PREBUF_SAMPLES - g_pre_pos;
-        memcpy(g_rec, g_prebuf + g_pre_pos, tail * sizeof(float));
-        memcpy(g_rec + tail, g_prebuf, g_pre_pos * sizeof(float));
+        convert_only(g_prebuf + g_pre_pos, g_rec, tail);
+        if (g_pre_pos > 0) {
+            convert_only(g_prebuf, g_rec + tail, g_pre_pos);
+        }
         g_rec_len = PREBUF_SAMPLES;
     } else if (g_pre_pos > 0) {
-        memcpy(g_rec, g_prebuf, g_pre_pos * sizeof(float));
+        convert_only(g_prebuf, g_rec, g_pre_pos);
         g_rec_len = g_pre_pos;
     }
     g_pre_pos = 0;
@@ -175,18 +239,25 @@ int blood_whisper_audio_start(void) {
     g_read_error = 0;
     g_too_long = 0;
     g_drain_pos = 0;
-    atomic_store(&g_recording, 1);
+    atomic_store_explicit(&g_level, 0.0f, memory_order_relaxed);
+    atomic_store_explicit(&g_recording, 1, memory_order_release);
     pthread_mutex_unlock(&g_lock);
     return rc;
 }
 
 int blood_whisper_audio_stop(void) {
     pthread_mutex_lock(&g_lock);
-    atomic_store(&g_recording, 0);
-    atomic_store(&g_level, 0.0f);
-    g_stop_seq++;
-    if (g_worker_done) g_stop_ack = g_stop_seq;
-    pthread_cond_broadcast(&g_stop_cond);
+    int was_rec = atomic_exchange_explicit(&g_recording, 0, memory_order_acq_rel);
+    atomic_store_explicit(&g_level, 0.0f, memory_order_relaxed);
+    if (was_rec) {
+        g_stop_seq++;
+        if (g_worker_done || !atomic_load_explicit(&g_running, memory_order_acquire)) {
+            g_stop_ack = g_stop_seq;
+        } else {
+            pthread_cond_broadcast(&g_stop_cond);
+            wait_stop_ack_locked();
+        }
+    }
     pthread_mutex_unlock(&g_lock);
     return 1;
 }
@@ -195,15 +266,7 @@ int blood_whisper_audio_copy(float *dst, unsigned long capacity, unsigned long *
     if (!dst || !out_len) return AUDIO_ERR;
     *out_len = 0;
     pthread_mutex_lock(&g_lock);
-    if (!g_worker_done) {
-        struct timespec deadline = { time(NULL) + 2, 0 };
-        while (g_stop_ack < g_stop_seq && !g_worker_done) {
-            if (pthread_cond_timedwait(&g_stop_cond, &g_lock, &deadline) == ETIMEDOUT) {
-                g_read_error = 1;
-                break;
-            }
-        }
-    }
+    wait_stop_ack_locked();
     int rc = AUDIO_OK;
     if (g_stream_error || g_read_error) rc = AUDIO_ERR;
     else if (g_too_long || capacity < g_rec_len) rc = AUDIO_TOO_LONG;
@@ -223,11 +286,11 @@ const float *blood_whisper_audio_ptr(void) {
 }
 
 float blood_whisper_audio_level(void) {
-    return atomic_load(&g_level);
+    return atomic_load_explicit(&g_level, memory_order_relaxed);
 }
 
 /* Copy only samples appended since the last drain, advancing the cursor.
-   The full g_rec buffer is kept untouched for the final transcription. */
+   The full g_rec buffer is kept untouched for the fallback transcription. */
 int blood_whisper_audio_drain_new(float *dst, unsigned long capacity, unsigned long *out_len) {
     if (!dst || !out_len) return AUDIO_ERR;
     *out_len = 0;
@@ -241,6 +304,52 @@ int blood_whisper_audio_drain_new(float *dst, unsigned long capacity, unsigned l
     }
     pthread_mutex_unlock(&g_lock);
     return AUDIO_OK;
+}
+
+/* Atomic file writer used by write_embedded in main.blood. */
+int blood_whisper_write_file(const char *path, const uint8_t *data, unsigned long len) {
+    if (!path || (!data && len > 0)) {
+        return -1;
+    }
+
+    char stack_tmp[512];
+    char *tmp = stack_tmp;
+    int needed = snprintf(stack_tmp, sizeof(stack_tmp), "%s.tmp.%ld", path, (long)getpid());
+    if (needed < 0) {
+        return -1;
+    }
+    if ((size_t)needed >= sizeof(stack_tmp)) {
+        tmp = (char *)malloc((size_t)needed + 1);
+        if (!tmp) {
+            return -1;
+        }
+        snprintf(tmp, (size_t)needed + 1, "%s.tmp.%ld", path, (long)getpid());
+    }
+
+    FILE *f = fopen(tmp, "wb");
+    if (!f) {
+        if (tmp != stack_tmp) free(tmp);
+        return -1;
+    }
+
+    int ok = 1;
+    if (len > 0 && fwrite(data, 1, (size_t)len, f) != (size_t)len) {
+        ok = 0;
+    }
+    if (ok && fflush(f) != 0) {
+        ok = 0;
+    }
+    if (fclose(f) != 0) {
+        ok = 0;
+    }
+    if (!ok || rename(tmp, path) != 0) {
+        remove(tmp);
+        if (tmp != stack_tmp) free(tmp);
+        return -1;
+    }
+
+    if (tmp != stack_tmp) free(tmp);
+    return 0;
 }
 
 /* Streaming session glue: keeps the TinyASR callback signature (a clock
@@ -268,13 +377,13 @@ unsigned long blood_whisper_audio_len(void) {
 
 void blood_whisper_audio_shutdown(void) {
     pthread_mutex_lock(&g_lock);
-    if (!atomic_load(&g_running)) {
+    if (!atomic_load_explicit(&g_running, memory_order_acquire)) {
         pthread_mutex_unlock(&g_lock);
         return;
     }
-    atomic_store(&g_running, 0);
-    atomic_store(&g_recording, 0);
-    atomic_store(&g_level, 0.0f);
+    atomic_store_explicit(&g_running, 0, memory_order_release);
+    atomic_store_explicit(&g_recording, 0, memory_order_release);
+    atomic_store_explicit(&g_level, 0.0f, memory_order_relaxed);
     pthread_cond_broadcast(&g_stop_cond);
     pthread_mutex_unlock(&g_lock);
     pthread_join(g_thread, NULL);
