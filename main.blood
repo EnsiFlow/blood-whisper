@@ -404,6 +404,15 @@ pub fn play_sound(name: str) -> bool needs { std.sys.Process, std.sys.Env } {
     }
 }
 
+// Push state transitions to Quickshell so the Omarchy widget runs zero
+// timers and zero polling processes while idle.
+pub fn notify_shell() -> () needs { std.sys.Process } {
+    let cmd = std.sys.command("sh")
+    std.sys.arg(mut cmd, "-c")
+    std.sys.arg(mut cmd, "omarchy-shell -q blood.whisper refresh >/dev/null 2>&1 &")
+    let _ = try { std.sys.Process.run_status(cmd)? } catch { std.sys.IoError { .. } => return }
+}
+
 pub fn sockaddr_un(path: str) -> Option<(SockaddrUn, u32)> {
     let bytes = std.bytes.of_str(path)
     if bytes.len() >= 108 { return .None }
@@ -437,6 +446,7 @@ pub fn reload_models(mut d: Daemon) -> str needs { std.Unsafe, std.mem.Arena, st
     d.models = load_models()
     load_paragraphs(d.models)
     d.lang = load_saved_lang(d.models)
+    notify_shell()
     if d.models != 0 { "OK reloaded" } else { "ERR reload" }
 }
 
@@ -562,6 +572,7 @@ pub fn start_recording(mut d: Daemon) -> str needs { std.sys.Process, std.sys.En
     d.open_text = ""
     d.partial_text = ""
     d.capturing = true
+    notify_shell()
     run_status("hyprctl", ["eval", "hl.config({ [\"general.col.active_border\"] = \"rgba(ff3b30cc)\", [\"decoration.shadow.enabled\"] = true, [\"decoration.shadow.range\"] = 14, [\"decoration.shadow.render_power\"] = 3, [\"decoration.shadow.color\"] = \"rgba(ff3b3038)\", [\"decoration.shadow.color_inactive\"] = \"rgba(00000000)\", [\"decoration.shadow.offset\"] = \"0 0\" })"])
     play_sound("start.wav")
     "OK recording"
@@ -607,6 +618,7 @@ pub fn stop_recording(mut d: Daemon) -> str needs { std.Unsafe, std.sys.Process,
     PulseAudio.audio_stop()
     drain_stream(mut d)
     d.capturing = false
+    notify_shell()
     run_status("hyprctl", ["reload"])
     play_sound("stop.wav")
     let text = match finish_stream(mut d) {
@@ -640,6 +652,7 @@ pub fn cancel_recording(mut d: Daemon) -> str needs { std.sys.Process, std.sys.E
     drop_stream(mut d)
     d.capturing = false
     d.pcm.clear()
+    notify_shell()
     play_sound("cancel.wav")
     "OK cancelled"
 }
@@ -680,6 +693,7 @@ pub fn handle_line(mut d: Daemon, line: str, move conn: std.os.Fd) -> () needs {
             } else {
                 d.lang = next_lang.clone()
                 save_lang(next_lang)
+                notify_shell()
                 "OK $next_lang"
             }
         } else {
@@ -747,6 +761,7 @@ pub fn serve() -> u8 needs { std.Unsafe, std.sys.Host, std.os.Libc, std.sys.Proc
         open_text: "",
         partial_text: "",
     }
+    notify_shell()
     let ready = Vec.with_capacity(64)
     let done = false
     loop {
@@ -776,6 +791,7 @@ pub fn serve() -> u8 needs { std.Unsafe, std.sys.Host, std.os.Libc, std.sys.Proc
         if done { break }
     }
     let _ = try { std.sys.Fs.remove(sock)? } catch { std.sys.IoError { .. } => () }
+    notify_shell()
     let _ = try { std.sys.Poll.close(mut poller)? } catch { std.sys.IoError { .. } => () }
     let _ = UnixSys.close(d.listener)
     if d.capturing { PulseAudio.audio_stop() }

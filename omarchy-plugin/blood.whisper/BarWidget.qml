@@ -12,6 +12,16 @@ BarWidget {
   id: root
   moduleName: "blood.whisper"
   readonly property string binPath: Quickshell.env("HOME") + "/.local/bin/blood-whisper"
+  readonly property string uiFont: root.bar ? root.bar.fontFamily : Style.font.family
+
+  // No dedicated Omarchy theme token exists for live-recording red or the
+  // pre-limit amber warning; kept here to match Hyprland's rgba(ff3b30cc).
+  readonly property color recordingRed: "#ff3b30"
+  readonly property color warningAmber: "#ff9f0a"
+
+  function withAlpha(c, a) {
+    return Qt.rgba(c.r, c.g, c.b, a)
+  }
 
   readonly property string sysLang: Qt.locale().name.substring(0, 2).toLowerCase()
   readonly property string recommendedPack: {
@@ -172,6 +182,7 @@ BarWidget {
   property bool packsExpanded: false
   property string packSearch: ""
   property bool panelOpen: false
+  property bool pendingRefresh: false
   readonly property bool isRecording: whisperState === "recording"
 
   onIsRecordingChanged: {
@@ -179,9 +190,12 @@ BarWidget {
       recordingSeconds = 0
       partialText = ""
       wavePhase = 0
+      recPulse = 0
     } else {
       audioLevel = 0
       partialText = ""
+      wavePhase = 0
+      recPulse = 0
     }
   }
 
@@ -222,12 +236,21 @@ BarWidget {
   implicitHeight: button.implicitHeight
 
   readonly property bool opened: panelOpen
+  function triggerStatus() {
+    if (statusProc.running) {
+      root.pendingRefresh = true
+      return
+    }
+    root.pendingRefresh = false
+    statusProc.running = true
+  }
   function refreshAll() {
     if (!langsProc.running) langsProc.running = true
     if (!packsListProc.running) packsListProc.running = true
   }
   function open() {
     panelOpen = true
+    root.triggerStatus()
     refreshAll()
   }
   function close() {
@@ -236,6 +259,24 @@ BarWidget {
     packSearch = ""
   }
   function toggle() { panelOpen ? close() : open() }
+
+  Component.onCompleted: {
+    root.triggerStatus()
+    root.refreshAll()
+  }
+
+  function runBin(args) {
+    if (actionProc.running) return
+    actionProc.command = [root.binPath].concat(args)
+    actionProc.running = true
+  }
+
+  function startDaemon() {
+    if (actionProc.running) return
+    var escaped = root.binPath.replace(/'/g, "'\\''")
+    actionProc.command = ["hyprctl", "dispatch", "hl.dsp.exec_cmd('" + escaped + " daemon')"]
+    actionProc.running = true
+  }
 
   function runPackAction(actionCmd, packId) {
     if (installingPack) return
@@ -252,21 +293,32 @@ BarWidget {
     copyProc.running = true
   }
 
+  // Event-driven updates pushed by the daemon via `omarchy-shell -q blood.whisper refresh`.
+  IpcHandler {
+    target: "blood.whisper"
+    function refresh(): void {
+      root.triggerStatus()
+      if (root.panelOpen) root.refreshAll()
+    }
+  }
+
+  // Infinite animations explicitly check !Style.reduceMotion so they hold still
+  // when `omarchy toggle animations` disables Hyprland animations.
   NumberAnimation {
     target: root
     property: "wavePhase"
     from: 0
     to: Math.PI * 2
-    duration: 1100
+    duration: Style.duration(1100)
     loops: Animation.Infinite
-    running: root.isRecording
+    running: root.isRecording && !Style.reduceMotion
   }
 
   SequentialAnimation {
-    running: root.isRecording
+    running: root.isRecording && !Style.reduceMotion
     loops: Animation.Infinite
-    NumberAnimation { target: root; property: "recPulse"; from: 0.0; to: 1.0; duration: 750; easing.type: Easing.InOutSine }
-    NumberAnimation { target: root; property: "recPulse"; from: 1.0; to: 0.0; duration: 750; easing.type: Easing.InOutSine }
+    NumberAnimation { target: root; property: "recPulse"; from: 0.0; to: 1.0; duration: Style.duration(750); easing.type: Easing.InOutSine }
+    NumberAnimation { target: root; property: "recPulse"; from: 1.0; to: 0.0; duration: Style.duration(750); easing.type: Easing.InOutSine }
   }
 
   Timer {
@@ -275,6 +327,14 @@ BarWidget {
     repeat: true
     running: root.isRecording
     onTriggered: root.recordingSeconds += 1
+  }
+
+  Process {
+    id: actionProc
+    onExited: function() {
+      root.triggerStatus()
+      root.refreshAll()
+    }
   }
 
   Process {
@@ -317,6 +377,10 @@ BarWidget {
     }
     onExited: function(code) {
       if (code !== 0) root.whisperState = "offline"
+      if (root.pendingRefresh) {
+        root.pendingRefresh = false
+        root.triggerStatus()
+      }
     }
   }
 
@@ -357,7 +421,6 @@ BarWidget {
       root.packsExpanded = false
       root.packSearch = ""
       // install-lang, remove-lang and use-pack already notify the daemon to reload.
-      // Give the daemon a short moment to swap models before refreshing the lists.
       reloadTimer.restart()
     }
   }
@@ -366,16 +429,21 @@ BarWidget {
     id: reloadTimer
     interval: 800
     repeat: false
-    onTriggered: root.refreshAll()
+    onTriggered: {
+      root.triggerStatus()
+      root.refreshAll()
+    }
   }
 
   Timer {
     id: statusTimer
-    // Fast poll while recording, responsive when idle, backed off when offline.
-    interval: root.isRecording ? 50 : (root.whisperState === "offline" ? 2000 : 250)
+    // Zero idle polling: runs only during active dictation to animate the
+    // live waveform and drive do_tick(). State changes are pushed by the
+    // daemon via `omarchy-shell -q blood.whisper refresh`.
+    interval: 50
     repeat: true
-    running: true
-    onTriggered: { if (!statusProc.running) statusProc.running = true }
+    running: root.isRecording
+    onTriggered: root.triggerStatus()
   }
 
   BarIconButton {
@@ -384,7 +452,7 @@ BarWidget {
     bar: root.bar
     text: root.whisperState === "offline" || root.whisperState === "no-model" ? "\uf131" : "\uf130"
     active: root.isRecording || root.panelOpen
-    activeColor: root.isRecording ? "#ff3b30" : Commons.Color.accent
+    activeColor: root.isRecording ? root.recordingRed : Commons.Color.accent
     useActiveColor: true
     tooltipText: root.isRecording
       ? "Blood Whisper (" + root.currentLang.toUpperCase() + ") : " + strings.t("listening")
@@ -394,9 +462,9 @@ BarWidget {
               ? "Blood Whisper : " + strings.t("nopack")
               : "Blood Whisper : " + strings.t("stopped")))
     onPressed: function(b) {
-      if (b === Qt.RightButton && root.bar) {
-        if (root.isRecording) { root.bar.run(root.binPath + " stop"); root.refreshAll() }
-        else if (root.whisperState === "idle") { root.bar.run(root.binPath + " start"); root.refreshAll() }
+      if (b === Qt.RightButton) {
+        if (root.isRecording) root.runBin(["stop"])
+        else if (root.whisperState === "idle") root.runBin(["start"])
       } else {
         root.toggle()
       }
@@ -409,7 +477,7 @@ BarWidget {
     bar: root.bar
     owner: root
     open: root.panelOpen
-    contentWidth: 292
+    contentWidth: Style.space(292)
     contentHeight: contentCol.implicitHeight + Style.space(26)
     onOpenChanged: { if (!open && root.panelOpen) root.close() }
 
@@ -426,7 +494,8 @@ BarWidget {
           textFormat: Text.PlainText
           text: "\uf130  Blood Whisper"
           color: Commons.Color.foreground
-          font.pixelSize: 14
+          font.family: root.uiFont
+          font.pixelSize: Style.font.title
           font.bold: true
           Layout.fillWidth: true
           elide: Text.ElideRight
@@ -434,8 +503,9 @@ BarWidget {
         Text {
           textFormat: Text.PlainText
           text: root.packError ? strings.t("packError") : (root.installingPack ? strings.t("loading") : (root.whisperState === "recording" ? strings.t("listening") : (root.whisperState === "idle" ? strings.t("ready") : (root.whisperState === "no-model" ? strings.t("nopack") : strings.t("stopped")))))
-          color: root.packError || root.whisperState === "recording" ? "#ff3b30" : (root.whisperState === "idle" || root.installingPack ? Commons.Color.accent : Commons.Color.foreground)
-          font.pixelSize: 11
+          color: root.packError ? Commons.Color.urgent : (root.whisperState === "recording" ? root.recordingRed : (root.whisperState === "idle" || root.installingPack ? Commons.Color.accent : Commons.Color.muted))
+          font.family: root.uiFont
+          font.pixelSize: Style.font.bodySmall
           font.bold: true
         }
       }
@@ -444,34 +514,35 @@ BarWidget {
       Rectangle {
         visible: root.lastTranscript !== ""
         Layout.fillWidth: true
-        radius: 6
-        color: lastCopyMouse.containsMouse ? "#22ffffff" : "#12ffffff"
-        border.color: root.justCopied ? Commons.Color.accent : "#1fffffff"
+        radius: Style.space(6)
+        color: lastCopyMouse.containsMouse ? root.withAlpha(Commons.Color.foreground, 0.12) : root.withAlpha(Commons.Color.foreground, 0.06)
+        border.color: root.justCopied ? Commons.Color.accent : root.withAlpha(Commons.Color.foreground, 0.12)
         border.width: 1
-        implicitHeight: lastRow.implicitHeight + 10
-        Behavior on border.color { ColorAnimation { duration: 150 } }
+        implicitHeight: lastRow.implicitHeight + Style.space(10)
+        Behavior on border.color { ColorAnimation { duration: Style.duration(150) } }
 
         RowLayout {
           id: lastRow
           anchors.fill: parent
-          anchors.leftMargin: 8
-          anchors.rightMargin: 8
-          spacing: 6
+          anchors.leftMargin: Style.space(8)
+          anchors.rightMargin: Style.space(8)
+          spacing: Style.space(6)
           Text {
             Layout.fillWidth: true
             textFormat: Text.PlainText
             text: root.lastTranscript
             color: Commons.Color.foreground
             opacity: 0.85
-            font.pixelSize: 11
+            font.family: root.uiFont
+            font.pixelSize: Style.font.bodySmall
             elide: Text.ElideRight
           }
           Text {
             textFormat: Text.PlainText
             text: root.justCopied ? "\uf00c" : "\uf0c5"
-            color: root.justCopied ? Commons.Color.accent : Commons.Color.foreground
-            opacity: root.justCopied ? 1.0 : 0.6
-            font.pixelSize: 11
+            color: root.justCopied ? Commons.Color.accent : Commons.Color.muted
+            font.family: root.uiFont
+            font.pixelSize: Style.font.bodySmall
           }
         }
         MouseArea {
@@ -494,10 +565,8 @@ BarWidget {
           text: root.langLabel(modelData)
           checked: modelData === root.currentLang
           onTriggered: {
-            if (root.bar) {
-              root.bar.run(root.binPath + " set-lang " + modelData)
-              root.currentLang = modelData
-            }
+            root.runBin(["set-lang", modelData])
+            root.currentLang = modelData
           }
         }
       }
@@ -510,7 +579,7 @@ BarWidget {
         delegate: RowLayout {
           required property string modelData
           Layout.fillWidth: true
-          spacing: 4
+          spacing: Style.space(4)
           opacity: root.installingPack && root.activePackName !== modelData ? 0.45 : 1.0
           PopupMenuRow {
             Layout.fillWidth: true
@@ -521,7 +590,7 @@ BarWidget {
             PanelToolTip { visible: parent.hovered; text: root.packTooltip(modelData) }
           }
           PopupMenuRow {
-            Layout.preferredWidth: 34
+            Layout.preferredWidth: Style.space(34)
             enabled: !root.installingPack
             text: "\uf1f8"
             onTriggered: root.runPackAction("remove-lang", modelData)
@@ -553,18 +622,20 @@ BarWidget {
       TextField {
         id: packSearchField
         visible: root.packsExpanded && root.availableOfficialPacks.length > 5
+        enabled: !root.installingPack
         Layout.fillWidth: true
-        implicitHeight: 28
-        font.pixelSize: 11
+        implicitHeight: Style.space(28)
+        font.family: root.uiFont
+        font.pixelSize: Style.font.bodySmall
         color: Commons.Color.foreground
         placeholderText: "\uf002  fr, ja, arabic..."
-        placeholderTextColor: "#66ffffff"
-        leftPadding: 8
-        rightPadding: 8
+        placeholderTextColor: root.withAlpha(Commons.Color.muted, 0.75)
+        leftPadding: Style.space(8)
+        rightPadding: Style.space(8)
         background: Rectangle {
-          radius: 6
-          color: "#14ffffff"
-          border.color: packSearchField.activeFocus ? Commons.Color.accent : "#24ffffff"
+          radius: Style.space(6)
+          color: root.withAlpha(Commons.Color.foreground, 0.08)
+          border.color: packSearchField.activeFocus ? Commons.Color.accent : root.withAlpha(Commons.Color.foreground, 0.14)
           border.width: 1
         }
         onTextChanged: root.packSearch = text
@@ -580,19 +651,19 @@ BarWidget {
         id: packList
         visible: root.packsExpanded && root.filteredOfficialPacks.length > 0
         Layout.fillWidth: true
-        Layout.preferredHeight: Math.min(172, root.filteredOfficialPacks.length * 26)
+        Layout.preferredHeight: Math.min(Style.space(172), root.filteredOfficialPacks.length * Style.space(26))
         clip: true
-        spacing: 2
+        spacing: Style.space(2)
         ScrollBar.vertical: ScrollBar {
           policy: root.filteredOfficialPacks.length > 6 ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
-          width: 4
-          background: Rectangle { color: "#22ffffff"; radius: 2 }
-          contentItem: Rectangle { radius: 2; color: Commons.Color.accent; opacity: 0.85 }
+          width: Style.space(4)
+          background: Rectangle { color: root.withAlpha(Commons.Color.foreground, 0.12); radius: Style.space(2) }
+          contentItem: Rectangle { radius: Style.space(2); color: Commons.Color.accent; opacity: 0.85 }
         }
         model: root.filteredOfficialPacks
         delegate: PopupMenuRow {
           required property string modelData
-          width: packList.width - 8
+          width: packList.width - Style.space(8)
           enabled: !root.installingPack
           opacity: root.installingPack && root.activePackName !== modelData ? 0.45 : 1.0
           text: (root.installingPack && root.activePackName === modelData ? "\uf110  " : "\uf019  ") + modelData.split("-").join(" / ").toUpperCase()
@@ -608,11 +679,9 @@ BarWidget {
         Layout.fillWidth: true
         text: root.whisperState === "offline" ? ("\uf04b  " + strings.t("startD")) : (root.whisperState === "recording" ? ("\uf04d  " + strings.t("stopRec")) : ("\uf130  " + strings.t("dictate")))
         onTriggered: {
-          if (!root.bar) return
-          var bin = root.binPath
-          if (root.whisperState === "offline") root.bar.run("hyprctl dispatch \"hl.dsp.exec_cmd('" + bin + " daemon')\"")
-          else if (root.whisperState === "recording") root.bar.run(bin + " stop")
-          else root.bar.run(bin + " start")
+          if (root.whisperState === "offline") root.startDaemon()
+          else if (root.whisperState === "recording") root.runBin(["stop"])
+          else root.runBin(["start"])
           root.close()
         }
       }
@@ -625,28 +694,28 @@ BarWidget {
         spacing: Style.space(6)
 
         Rectangle {
-          radius: 4
-          color: "#1affffff"
-          border.color: "#2effffff"
+          radius: Style.space(4)
+          color: root.withAlpha(Commons.Color.foreground, 0.08)
+          border.color: root.withAlpha(Commons.Color.foreground, 0.16)
           border.width: 1
-          implicitWidth: k1.implicitWidth + 10
-          implicitHeight: k1.implicitHeight + 4
-          Text { id: k1; anchors.centerIn: parent; textFormat: Text.PlainText; text: "Alt_R / Alt+Space"; color: Commons.Color.accent; font.pixelSize: 10; font.bold: true }
+          implicitWidth: k1.implicitWidth + Style.space(10)
+          implicitHeight: k1.implicitHeight + Style.space(4)
+          Text { id: k1; anchors.centerIn: parent; textFormat: Text.PlainText; text: "Alt_R / Alt+Space"; color: Commons.Color.accent; font.family: root.uiFont; font.pixelSize: Style.font.caption; font.bold: true }
         }
-        Text { textFormat: Text.PlainText; text: strings.t("dictAction"); color: Commons.Color.foreground; opacity: 0.65; font.pixelSize: 11 }
+        Text { textFormat: Text.PlainText; text: strings.t("dictAction"); color: Commons.Color.muted; font.family: root.uiFont; font.pixelSize: Style.font.bodySmall }
 
-        Text { textFormat: Text.PlainText; text: "·"; color: Commons.Color.foreground; opacity: 0.35; font.pixelSize: 12; Layout.leftMargin: 2; Layout.rightMargin: 2 }
+        Text { textFormat: Text.PlainText; text: "·"; color: Commons.Color.muted; opacity: 0.6; font.family: root.uiFont; font.pixelSize: Style.font.body; Layout.leftMargin: Style.space(2); Layout.rightMargin: Style.space(2) }
 
         Rectangle {
-          radius: 4
-          color: "#1affffff"
-          border.color: "#2effffff"
+          radius: Style.space(4)
+          color: root.withAlpha(Commons.Color.foreground, 0.08)
+          border.color: root.withAlpha(Commons.Color.foreground, 0.16)
           border.width: 1
-          implicitWidth: k2.implicitWidth + 10
-          implicitHeight: k2.implicitHeight + 4
-          Text { id: k2; anchors.centerIn: parent; textFormat: Text.PlainText; text: "Esc"; color: Commons.Color.accent; font.pixelSize: 10; font.bold: true }
+          implicitWidth: k2.implicitWidth + Style.space(10)
+          implicitHeight: k2.implicitHeight + Style.space(4)
+          Text { id: k2; anchors.centerIn: parent; textFormat: Text.PlainText; text: "Esc"; color: Commons.Color.accent; font.family: root.uiFont; font.pixelSize: Style.font.caption; font.bold: true }
         }
-        Text { textFormat: Text.PlainText; text: strings.t("escCancel"); color: Commons.Color.foreground; opacity: 0.65; font.pixelSize: 11 }
+        Text { textFormat: Text.PlainText; text: strings.t("escCancel"); color: Commons.Color.muted; font.family: root.uiFont; font.pixelSize: Style.font.bodySmall }
       }
     }
   }
@@ -664,46 +733,52 @@ BarWidget {
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
     anchors.bottom: true
-    margins.bottom: 24
-    implicitWidth: (root.isRecording && root.partialText !== "") ? Math.min(500, Math.max(188, Math.ceil(142 + partialMeasure.implicitWidth))) : 168
+    margins.bottom: Style.space(24)
+    implicitWidth: (root.isRecording && root.partialText !== "")
+      ? Math.min(Style.space(500), Math.max(Style.space(192), Math.ceil(Style.space(146) + partialMeasure.implicitWidth)))
+      : Math.max(Style.space(172), Math.ceil(Style.space(140) + elapsedMeasure.implicitWidth))
     Behavior on implicitWidth {
-      NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
+      NumberAnimation { duration: Style.duration(150); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
     }
-    implicitHeight: 34
+    implicitHeight: Style.space(34)
 
     Rectangle {
       id: capsule
       anchors.fill: parent
+      LayoutMirroring.enabled: Commons.I18n.rightToLeft
+      LayoutMirroring.childrenInherit: true
       radius: height / 2
-      color: "#eb111113"
-      // Soft red breathing glow; turns amber at 1:45 (15s before 2-min limit).
+      color: root.withAlpha(Commons.Color.background, 0.92)
+      // Keeps the signature red recording border (matches Hyprland); turns amber at 1:45.
       border.color: root.recordingSeconds >= 105
-        ? Qt.rgba(1.0, 0.58, 0.0, 0.45 + 0.45 * root.recPulse)
-        : Qt.rgba(1.0, 0.23, 0.19, 0.28 + 0.36 * root.recPulse)
+        ? root.withAlpha(root.warningAmber, 0.55 + 0.35 * root.recPulse)
+        : root.withAlpha(root.recordingRed, 0.50 + 0.35 * root.recPulse)
       border.width: 1
 
       Rectangle {
+        id: cancelBtn
         anchors.left: parent.left
-        anchors.leftMargin: 5
+        anchors.leftMargin: Style.space(5)
         anchors.verticalCenter: parent.verticalCenter
-        width: 24
-        height: 24
-        radius: 12
-        color: cancelMouse.containsMouse ? "#33ffffff" : "#1affffff"
-        Text { anchors.centerIn: parent; textFormat: Text.PlainText; text: "\uf00d"; color: "#ccffffff"; font.pixelSize: 10 }
+        width: Style.space(24)
+        height: Style.space(24)
+        radius: width / 2
+        color: cancelMouse.containsMouse ? root.withAlpha(Commons.Color.foreground, 0.20) : root.withAlpha(Commons.Color.foreground, 0.10)
+        Text { anchors.centerIn: parent; textFormat: Text.PlainText; text: "\uf00d"; color: root.withAlpha(Commons.Color.foreground, 0.85); font.family: root.uiFont; font.pixelSize: Style.font.caption }
         MouseArea {
           id: cancelMouse
           anchors.fill: parent
           hoverEnabled: true
           cursorShape: Qt.PointingHandCursor
-          onClicked: { if (root.bar) { root.bar.run(root.binPath + " cancel"); root.audioLevel = 0; root.partialText = "" } }
+          onClicked: { root.runBin(["cancel"]); root.audioLevel = 0; root.partialText = "" }
         }
       }
 
       Row {
         id: waveRow
+        anchors.left: cancelBtn.right
+        anchors.leftMargin: Style.space(9)
         anchors.verticalCenter: parent.verticalCenter
-        x: 38
         spacing: 2.5
 
         Repeater {
@@ -715,24 +790,35 @@ BarWidget {
             anchors.verticalCenter: parent.verticalCenter
             width: 2.5
             radius: width / 2
-            color: root.recordingSeconds >= 105 ? "#ff9f0a" : "#ffffff"
-            height: 4 + root.audioLevel * 16 * profile * wobble
+            color: root.recordingSeconds >= 105 ? root.warningAmber : Commons.Color.foreground
+            height: Style.space(4) + root.audioLevel * Style.space(16) * profile * wobble
             Behavior on height {
-              NumberAnimation { duration: 60; easing.type: Easing.OutCubic }
+              NumberAnimation { duration: Style.duration(60); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
             }
           }
         }
       }
 
       Text {
+        id: elapsedMeasure
+        visible: false
+        textFormat: Text.PlainText
+        text: root.formatElapsed(root.recordingSeconds)
+        font.family: root.uiFont
+        font.pixelSize: Style.font.bodySmall
+        font.bold: true
+      }
+
+      Text {
         visible: root.partialText === ""
         anchors.left: waveRow.right
-        anchors.leftMargin: 10
+        anchors.leftMargin: Style.space(10)
         anchors.verticalCenter: parent.verticalCenter
         textFormat: Text.PlainText
         text: root.formatElapsed(root.recordingSeconds)
-        color: root.recordingSeconds >= 105 ? "#ff9f0a" : "#b8ffffff"
-        font.pixelSize: 11
+        color: root.recordingSeconds >= 105 ? root.warningAmber : root.withAlpha(Commons.Color.foreground, 0.78)
+        font.family: root.uiFont
+        font.pixelSize: Style.font.bodySmall
         font.bold: true
       }
 
@@ -741,38 +827,41 @@ BarWidget {
         visible: false
         textFormat: Text.PlainText
         text: root.partialText
-        font.pixelSize: 12
+        font.family: root.uiFont
+        font.pixelSize: Style.font.body
       }
 
       Text {
         visible: root.partialText !== ""
         anchors.left: waveRow.right
-        anchors.leftMargin: 8
-        anchors.right: parent.right
-        anchors.rightMargin: 38
+        anchors.leftMargin: Style.space(8)
+        anchors.right: okBtn.left
+        anchors.rightMargin: Style.space(8)
         anchors.verticalCenter: parent.verticalCenter
         textFormat: Text.PlainText
         text: root.partialText
         elide: Text.ElideLeft
-        color: "#eaffffff"
-        font.pixelSize: 12
+        color: Commons.Color.foreground
+        font.family: root.uiFont
+        font.pixelSize: Style.font.body
       }
 
       Rectangle {
+        id: okBtn
         anchors.right: parent.right
-        anchors.rightMargin: 5
+        anchors.rightMargin: Style.space(5)
         anchors.verticalCenter: parent.verticalCenter
-        width: 24
-        height: 24
-        radius: 12
-        color: okMouse.containsMouse ? "#d9ffffff" : "#f5ffffff"
-        Text { anchors.centerIn: parent; textFormat: Text.PlainText; text: "\uf00c"; color: "#111111"; font.pixelSize: 10 }
+        width: Style.space(24)
+        height: Style.space(24)
+        radius: width / 2
+        color: okMouse.containsMouse ? root.withAlpha(Commons.Color.foreground, 0.85) : Commons.Color.foreground
+        Text { anchors.centerIn: parent; textFormat: Text.PlainText; text: "\uf00c"; color: Commons.Color.background; font.family: root.uiFont; font.pixelSize: Style.font.caption }
         MouseArea {
           id: okMouse
           anchors.fill: parent
           hoverEnabled: true
           cursorShape: Qt.PointingHandCursor
-          onClicked: { if (root.bar) { root.bar.run(root.binPath + " stop"); root.audioLevel = 0; root.partialText = "" } }
+          onClicked: { root.runBin(["stop"]); root.audioLevel = 0; root.partialText = "" }
         }
       }
     }
