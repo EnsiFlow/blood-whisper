@@ -328,7 +328,7 @@ BarWidget {
           elide: Text.ElideRight
         }
         Text {
-          text: root.packError ? root.t("packError") : (root.installingPack ? root.t("loading") : (root.whisperState === "recording" ? root.t("listening") : (root.whisperState === "idle" ? root.t("ready") : (root.whisperState === "no-model" ? root.t("nopack") : root.t("stopped"))))
+          text: root.packError ? root.t("packError") : (root.installingPack ? root.t("loading") : (root.whisperState === "recording" ? root.t("listening") : (root.whisperState === "idle" ? root.t("ready") : (root.whisperState === "no-model" ? root.t("nopack") : root.t("stopped")))))
           color: root.packError || root.whisperState === "recording" ? "#ff3b30" : (root.whisperState === "idle" || root.installingPack ? Commons.Color.accent : Commons.Color.foreground)
           font.pixelSize: 11
           font.bold: true
