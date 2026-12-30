@@ -39,7 +39,8 @@ Written in **Blood** and **C**, it embeds the **TinyASR** neural engine (Telegra
 - **OS:** Arch Linux / Omarchy (Wayland + Hyprland 0.55+ Lua)
 - **Blood Compiler (`v0.0.26+`):** Required to build the native binary from source. Install Blood first:
   ```bash
-  curl -fsSL https://githubusercontent.com | sh
+  curl -fsSL https://blood-lang.org/install.sh | sh
+  export PATH="$HOME/.blood/bin:$PATH"
   ```
 - **Build & Runtime Dependencies:** `clang`, `libpulse`, `wl-clipboard`, `wtype`, `curl`, `gzip` (automatically checked and installed by `./install.sh`).
 
