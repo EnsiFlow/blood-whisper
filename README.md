@@ -32,6 +32,7 @@ While you hold **Right Alt** and speak, the active window glows with a transluce
 - **Layout-Safe Hyprland Push-to-Talk:**
   - Hold **Right Alt (`Alt_R`)**: highlights the active window with a translucent red border and targeted shadow glow without shifting window geometry.
   - Release **Right Alt (`Alt_R`)**: transcribes with automatic punctuation (`tinypar.tpar`) and pastes directly at the cursor.
+  - **Alt+Space (`ALT + space`)**: hands-free toggle — press once to start dictation, press again to stop, transcribe and paste.
   - **Escape (`Esc`)**: cancels the ongoing recording.
 - **Smart Wayland Paste:** Uses `wl-copy` + `wtype`, automatically switching to `Ctrl+Shift+V` in terminals (`foot`, `ghostty`, `kitty`, `alacritty`, `wezterm`) and `Ctrl+V` in browsers and editors. The `wtype` command keeps `-m alt` held while pressing Ctrl/Ctrl+Shift+V: because Push-to-Talk is Right Alt, this prevents Wayland from receiving `Alt+Ctrl+V` / `Alt+Ctrl+Shift+V` when the key is released.
 
@@ -40,12 +41,12 @@ While you hold **Right Alt** and speak, the active window glows with a transluce
 ## Prerequisites
 
 - **OS:** Arch Linux / Omarchy (Wayland + Hyprland 0.55+ Lua)
-- **Blood Compiler (`v0.0.26+`):** Required to build the native binary from source. Install Blood first:
+- **Blood Compiler (`v0.0.26+`):** Only needed to build the native binary from source. Without it, `install.sh` downloads the latest prebuilt release instead. Install Blood first:
   ```bash
   curl -fsSL https://blood-lang.org/install.sh | sh
   export PATH="$HOME/.blood/bin:$PATH"
   ```
-- **Build & Runtime Dependencies:** `clang` (required by the Blood build); `libpulse`, `wl-clipboard`, `wtype`, `curl`, `gzip` (automatically checked and installed by `./install.sh`).
+- **Build & Runtime Dependencies:** `clang` (required only for the Blood build); `libpulse`, `wl-clipboard`, `wtype`, `curl`, `gzip`, `tar` (automatically checked and installed by `./install.sh`).
 
 ---
 
@@ -62,11 +63,13 @@ chmod +x install.sh
 *(Replace `EnsiFlow` with your GitHub username if you forked the repository.)*
 
 The `install.sh` script automates the entire setup:
-1. Installs missing system packages (`libpulse`, `wl-clipboard`, `wtype`, `curl`, `gzip`).
-2. Locates the `blood` compiler, links it into `~/.local/bin/blood`, and compiles the standalone binary.
+1. Installs missing system packages (`libpulse`, `wl-clipboard`, `wtype`, `curl`, `gzip`, `tar`).
+2. If run from a source checkout with the `blood` compiler available, builds the standalone binary locally; otherwise downloads the latest prebuilt release from GitHub.
 3. Installs `~/.local/bin/blood-whisper` and deploys the Quickshell plugin to `~/.config/omarchy/plugins/blood.whisper` (and registers it in `~/.config/omarchy/shell.json`).
-4. Configures autostart (`~/.config/hypr/autostart.lua`) and Push-to-Talk keybindings (`~/.config/hypr/bindings.lua`).
+4. Configures autostart (`~/.config/hypr/autostart.lua`) and keybindings (`~/.config/hypr/bindings.lua`): Push-to-Talk on **Right Alt**, cancel on **Escape**, and hands-free toggle on **Alt+Space**.
 5. Starts the background daemon and restarts the Omarchy shell.
+
+To remove Blood Whisper entirely (binary, plugin, installed packs, cache and shell registration), run `./uninstall.sh`.
 
 *(On first launch, click the microphone icon in the top bar and select **Recommended** to download the speech pack matching your system locale).*
 
@@ -85,7 +88,10 @@ blood-whisper/
 ├── tinyasr.h               # TinyASR C header bindings
 ├── libtinyasr.a            # Precompiled TinyASR static library
 ├── package.blood           # Blood package & linker configuration
-├── install.sh              # End-to-end build, install, and Omarchy setup script
+├── install.sh              # End-to-end build/download, install, and Omarchy setup script
+├── uninstall.sh            # Removes the binary, plugin, packs, cache and registration
+├── .github/
+│   └── workflows/release.yml  # Builds and publishes the prebuilt release on push to main
 ├── AGENTS.md               # AI coding assistant instructions for the repository
 ├── .agents/
 │   └── skills/blood/       # Blood language reference, examples & compiler guide
@@ -95,6 +101,7 @@ blood-whisper/
 └── omarchy-plugin/
     └── blood.whisper/      # Native Quickshell widget & popup panel for Omarchy
         ├── manifest.json
+        ├── i18n/               # Interface translations (50 locales, Commons.Translations)
         └── BarWidget.qml
 ```
 
@@ -110,7 +117,9 @@ Every feature is accessible from the Omarchy bar popup, or via CLI commands:
 | `blood-whisper start` | Enables the red Hyprland border/glow and starts capturing audio. |
 | `blood-whisper stop` | Restores window styling, drains audio buffer, transcribes, and pastes at cursor. |
 | `blood-whisper cancel` | Cancels recording without transcribing. |
-| `blood-whisper status` | Prints current daemon state and active language as JSON (`{"status":"idle","lang":"en"}`). |
+| `blood-whisper toggle` | Toggles dictation hands-free: starts capturing, or stops, transcribes and pastes. |
+| `blood-whisper status` | Prints current daemon state as JSON (`{"status":"recording","lang":"fr","level":0.64,"partial":"Hello"}`), including the live microphone level and the streaming transcription preview. |
+| `blood-whisper reload` | Reloads the active pack and language without restarting the daemon. |
 | `blood-whisper langs` | Lists available languages in the currently loaded pack. |
 | `blood-whisper set-lang <code>` | Switches the active transcription language (`en`, `fr`, `de`, `es`, etc.). |
 | `blood-whisper packs` | Lists locally installed packs and the active pack. |
@@ -126,4 +135,4 @@ Every feature is accessible from the Omarchy bar popup, or via CLI commands:
 
 - **RAM Footprint:** ~60 MB idle (active TinyASR model + fixed 7.7 MB static audio ring/capture buffer, zero memory leaks).
 - **Circular Pre-Buffer:** 300 ms (`4800` samples at 16 kHz) kept continuously in RAM for instant capture on key press.
-- **Binary Size:** ~52.7 MB standalone native executable.
+- **Binary Size:** ~5.8 MB standalone native executable.
