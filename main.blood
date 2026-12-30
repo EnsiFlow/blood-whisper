@@ -25,6 +25,16 @@ extern service UnixSys {
     fn accept(fd: i32, mut addr: SockaddrUn, mut len: std.os.SockLen) -> i32 fails { std.os.Errno } = "accept";
 }
 
+/// Modèles embarqués dans le binaire (générés dans `models.c`).
+extern service Embedded {
+    fn fr_de_tzf_ptr() -> std.ffi.Ptr<u8> = "blood_whisper_fr_de_tzf_ptr";
+    fn fr_de_tzf_length() -> u64 = "blood_whisper_fr_de_tzf_length";
+    fn tinypar_tpar_ptr() -> std.ffi.Ptr<u8> = "blood_whisper_tinypar_tpar_ptr";
+    fn tinypar_tpar_length() -> u64 = "blood_whisper_tinypar_tpar_length";
+    fn silero_vad_onnx_ptr() -> std.ffi.Ptr<u8> = "blood_whisper_silero_vad_onnx_ptr";
+    fn silero_vad_onnx_length() -> u64 = "blood_whisper_silero_vad_onnx_length";
+}
+
 /// API C de TinyASR (pointeurs opaques en `u64`, erreurs dans un buffer).
 extern service TinyAsr {
     fn tinyasr_version() -> u32 = "tinyasr_version";
@@ -62,24 +72,65 @@ pub fn error_buffer() -> std.bytes.Bytes {
     std.bytes.Bytes.zeroed(512)
 }
 
+/// Dossier cache du démon (`$XDG_CACHE_HOME/blood-whisper` ou `$HOME/.cache/blood-whisper`).
+pub fn cache_dir() -> str needs { std.sys.Env } {
+    match std.sys.Env.var("XDG_CACHE_HOME") {
+        .Some(v) => "$v/blood-whisper",
+        .None => match std.sys.Env.var("HOME") {
+            .Some(h) => "$h/.cache/blood-whisper",
+            .None => "/tmp/blood-whisper-cache",
+        },
+    }
+}
+
+/// Écrit un modèle embarqué dans `path` si absent ou de taille différente.
+pub fn write_embedded(path: str, data: std.ffi.Ptr<u8>, length: u64) -> () needs { std.Unsafe, std.sys.Fs } {
+    if try { std.sys.Fs.exists(path)? } catch { std.sys.IoError { .. } => false } {
+        let stat = try { std.sys.Fs.stat(path)? } catch { std.sys.IoError { .. } => return }
+        if stat.len == length {
+            return
+        }
+    }
+    let bytes = Vec.with_capacity(length)
+    for i in 0..length {
+        bytes.push(data.read_at(i))
+    }
+    let _ = try { std.sys.Fs.write(path, bytes)? } catch { std.sys.IoError { .. } => () }
+}
+
+/// Extrait les modèles embarqués dans le dossier cache, puis renvoie le dossier.
+pub fn extract_models() -> str needs { std.Unsafe, std.sys.Env, std.sys.Fs, Embedded } {
+    let dir = cache_dir()
+    let _ = try { std.sys.Fs.make_dir_all(dir)? } catch { std.sys.IoError { .. } => () }
+    write_embedded("$dir/fr-de.tzf", Embedded.fr_de_tzf_ptr(), Embedded.fr_de_tzf_length())
+    write_embedded("$dir/tinypar.tpar", Embedded.tinypar_tpar_ptr(), Embedded.tinypar_tpar_length())
+    write_embedded("$dir/silero_vad.onnx", Embedded.silero_vad_onnx_ptr(), Embedded.silero_vad_onnx_length())
+    dir
+}
+
 /// Version du modèle chargée, message d'erreur en `err` si le chargement échoue.
-pub fn load_models() -> u64 needs { TinyAsr, std.sys.Stdio, std.sys.Fs } {
+pub fn load_models() -> u64 needs { std.Unsafe, std.mem.Arena, std.sys.Env, std.sys.Fs, std.sys.Stdio, TinyAsr, Embedded } {
+    let cache = extract_models()
     let err = error_buffer()
-    let models = TinyAsr.tinyasr_load_file(c"/home/ensy/Projects/blood-whisper/models/fr-de.tzf", .Some(c"/home/ensy/Projects/blood-whisper/models/silero_vad.onnx"), mut err.slice_mut(0, 512))
+    let asr = try { std.ffi.CStr.from_str("$cache/fr-de.tzf")? } catch { std.Malformed { .. } => return 0 }
+    let vad = try { std.ffi.CStr.from_str("$cache/silero_vad.onnx")? } catch { std.Malformed { .. } => return 0 }
+    let models = TinyAsr.tinyasr_load_file(asr, .Some(vad), mut err.slice_mut(0, 512))
     if models == 0 {
         let message = try { err.to_str()? } catch { std.Malformed { .. } => "?" }
-        std.sys.Stdio.eprintln("blood-whisper: échec du chargement de $MODEL_PATH: $message")
+        std.sys.Stdio.eprintln("blood-whisper: échec du chargement du modèle: $message")
     }
     models
 }
 
 /// Charge le modèle de paragraphes TinyPar si l'API l'accepte.
-pub fn load_paragraphs(models: u64) -> () needs { TinyAsr } {
+pub fn load_paragraphs(models: u64) -> () needs { std.Unsafe, std.mem.Arena, std.sys.Env, std.sys.Fs, Embedded, TinyAsr } {
     if models == 0 {
         return
     }
+    let cache = cache_dir()
+    let para = try { std.ffi.CStr.from_str("$cache/tinypar.tpar")? } catch { std.Malformed { .. } => return }
     let err = error_buffer()
-    let _ = TinyAsr.tinyasr_set_para_file(models, c"/home/ensy/Projects/blood-whisper/models/tinypar.tpar", mut err.slice_mut(0, 512))
+    let _ = TinyAsr.tinyasr_set_para_file(models, para, mut err.slice_mut(0, 512))
 }
 
 /// Première langue française du modèle, `"fr"` par défaut.
@@ -268,6 +319,7 @@ pub fn handle_line(mut d: Daemon, line: str, move conn: std.os.Fd) -> () needs {
         "start" => start_recording(mut d),
         "stop" => stop_recording(mut d),
         "ping" => "OK pong",
+        "status" => if d.capturing { "{\"status\":\"recording\"}" } else { "{\"status\":\"idle\"}" },
         "quit" => "OK bye",
         _ => "ERR unknown command",
     }
@@ -275,8 +327,28 @@ pub fn handle_line(mut d: Daemon, line: str, move conn: std.os.Fd) -> () needs {
     let _ = std.os.into_raw(move conn)
 }
 
+/// Renvoie vrai si un démon répond déjà à `ping` sur le socket.
+pub fn ping_existing() -> bool needs { std.os.Libc, std.sys.Net, UnixSys } {
+    let fd_raw = try { std.os.Libc.socket(1, 1, 0)? } catch { std.os.Errno { .. } => return false }
+    let (addr, len) = sockaddr_un(SOCKET_PATH)
+    let connected = try { UnixSys.connect(fd_raw, addr, len)? } catch { std.os.Errno { .. } => return false }
+    if connected != 0 {
+        return false
+    }
+    let fd = std.os.from_raw(fd_raw)
+    let _ = try { std.sys.Net.send(fd, std.bytes.of_str("ping\n"))? } catch { std.sys.IoError { .. } => { let _ = std.os.into_raw(move fd); return false } }
+    let inbox = std.bytes.Bytes.with_capacity(4096)
+    let _ = try { std.sys.Net.recv_upto(fd, mut inbox, 4096)? } catch { std.sys.IoError { .. } => { let _ = std.os.into_raw(move fd); return false } }
+    let _ = std.os.into_raw(move fd)
+    let reply = try { inbox.to_str()? } catch { std.Malformed { .. } => return false }
+    reply.starts_with("OK")
+}
+
 /// `daemon` : charge le modèle en RAM et écoute sur `/tmp/blood-whisper.sock`.
-pub fn serve() -> u8 needs { std.sys.Host, std.os.Libc, std.sys.Process, std.sys.Clock, TinyAsr, UnixSys, std.mem.Arena } {
+pub fn serve() -> u8 needs { std.Unsafe, std.sys.Host, std.os.Libc, std.sys.Process, std.sys.Clock, std.mem.Arena, Embedded, TinyAsr, UnixSys } {
+    if ping_existing() {
+        return 0
+    }
     let models = load_models()
     if models == 0 {
         return 1
@@ -376,8 +448,8 @@ pub fn main() -> u8 needs { std.sys.Host, std.os.Libc } {
         std.sys.Stdio.eprintln("usage: blood-whisper daemon | start | stop")
         2
     } else if args[0] == "daemon" {
-        provide { std.Unsafe } { provide { TinyAsr } { provide { UnixSys } { provide { std.mem.Arena } { serve() } } } }
-    } else if args[0] == "start" || args[0] == "stop" || args[0] == "quit" {
+        provide { std.Unsafe } { provide { TinyAsr } { provide { UnixSys } { provide { std.mem.Arena } { provide { Embedded } { serve() } } } } }
+    } else if args[0] == "start" || args[0] == "stop" || args[0] == "status" || args[0] == "quit" {
         provide { UnixSys } { send_command(args[0]) }
     } else {
         std.sys.Stdio.eprintln("usage: blood-whisper daemon | start | stop")
