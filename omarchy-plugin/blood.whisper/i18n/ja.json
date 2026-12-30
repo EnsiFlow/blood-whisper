@@ -1,0 +1,20 @@
+{
+  "ready": "準備完了",
+  "listening": "録音中",
+  "stopped": "停止中",
+  "nopack": "パックなし",
+  "loading": "ダウンロード中...",
+  "packError": "パックエラー",
+  "activeLang": "使用中の言語",
+  "installed": "インストール済み",
+  "recShort": "推奨パック",
+  "dlPack": "パックをダウンロード (38)",
+  "hidePacks": "公式パック一覧 (↕)",
+  "startD": "デーモンを起動",
+  "stopRec": "録音を停止",
+  "dictate": "今すぐ音声入力",
+  "shortcuts": "ショートカット",
+  "holdAlt": "右Altを長押し",
+  "dictAction": "音声入力",
+  "escCancel": "キャンセル"
+}

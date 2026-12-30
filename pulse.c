@@ -1,6 +1,7 @@
 #include <pulse/simple.h>
 #include <pulse/error.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -20,8 +21,8 @@
 static pthread_t g_thread;
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t g_stop_cond = PTHREAD_COND_INITIALIZER;
-static int g_running = 0;
-static int g_recording = 0;
+static _Atomic int g_running = 0;
+static _Atomic int g_recording = 0;
 static int g_worker_done = 0;
 static int g_stream_error = 0;
 static int g_read_error = 0;
@@ -39,7 +40,7 @@ static void *audio_worker(void *arg) {
     pthread_mutex_lock(&g_lock);
     if (!pa) {
         g_stream_error = 1;
-        g_recording = 0;
+        atomic_store(&g_recording, 0);
         g_worker_done = 1;
         g_stop_ack = g_stop_seq;
         pthread_cond_broadcast(&g_stop_cond);
@@ -50,12 +51,12 @@ static void *audio_worker(void *arg) {
 
     int16_t buf[CHUNK_SAMPLES];
     int err = 0;
-    while (g_running) {
+    while (atomic_load(&g_running)) {
         if (pa_simple_read(pa, buf, sizeof(buf), &err) < 0) {
             fprintf(stderr, "blood-whisper: audio read error: %s\n", pa_strerror(err));
             pthread_mutex_lock(&g_lock);
             g_read_error = 1;
-            g_recording = 0;
+            atomic_store(&g_recording, 0);
             g_worker_done = 1;
             g_stop_ack = g_stop_seq;
             pthread_cond_broadcast(&g_stop_cond);
@@ -65,10 +66,10 @@ static void *audio_worker(void *arg) {
         pthread_mutex_lock(&g_lock);
         for (int i = 0; i < CHUNK_SAMPLES; i++) {
             float s = (float)buf[i] / 32768.0f;
-            if (g_recording) {
+            if (atomic_load(&g_recording)) {
                 if (g_rec_len >= MAX_REC_SAMPLES) {
                     g_too_long = 1;
-                    g_recording = 0;
+                    atomic_store(&g_recording, 0);
                     break;
                 }
                 g_rec[g_rec_len++] = s;
@@ -77,14 +78,14 @@ static void *audio_worker(void *arg) {
                 if (g_pre_pos >= PREBUF_SAMPLES) { g_pre_pos = 0; g_pre_full = 1; }
             }
         }
-        if (!g_recording) {
+        if (!atomic_load(&g_recording)) {
             g_stop_ack = g_stop_seq;
             pthread_cond_broadcast(&g_stop_cond);
         }
         pthread_mutex_unlock(&g_lock);
     }
     pthread_mutex_lock(&g_lock);
-    g_recording = 0;
+    atomic_store(&g_recording, 0);
     g_worker_done = 1;
     g_stop_ack = g_stop_seq;
     pthread_cond_broadcast(&g_stop_cond);
@@ -94,7 +95,7 @@ static void *audio_worker(void *arg) {
 }
 
 int blood_whisper_audio_init(void) {
-    if (g_running) return 1;
+    if (atomic_load(&g_running)) return 1;
     g_rec = (float *)malloc(MAX_REC_SAMPLES * sizeof(float));
     if (!g_rec) return 0;
 
@@ -109,8 +110,8 @@ int blood_whisper_audio_init(void) {
     if (!pa) fprintf(stderr, "blood-whisper: audio stream error: %s\n", pa_strerror(pa_err));
 
     pthread_mutex_lock(&g_lock);
-    g_running = 1;
-    g_recording = 0;
+    atomic_store(&g_running, 1);
+    atomic_store(&g_recording, 0);
     g_worker_done = 0;
     g_stream_error = 0;
     g_read_error = 0;
@@ -124,7 +125,7 @@ int blood_whisper_audio_init(void) {
 
     if (pthread_create(&g_thread, NULL, audio_worker, pa) != 0) {
         pthread_mutex_lock(&g_lock);
-        g_running = 0;
+        atomic_store(&g_running, 0);
         pthread_mutex_unlock(&g_lock);
         if (pa) pa_simple_free(pa);
         free(g_rec);
@@ -136,7 +137,7 @@ int blood_whisper_audio_init(void) {
 
 int blood_whisper_audio_start(void) {
     pthread_mutex_lock(&g_lock);
-    if (!g_running) {
+    if (!atomic_load(&g_running)) {
         pthread_mutex_unlock(&g_lock);
         return AUDIO_ERR;
     }
@@ -155,14 +156,14 @@ int blood_whisper_audio_start(void) {
     g_pre_full = 0;
     g_read_error = 0;
     g_too_long = 0;
-    g_recording = 1;
+    atomic_store(&g_recording, 1);
     pthread_mutex_unlock(&g_lock);
     return rc;
 }
 
 int blood_whisper_audio_stop(void) {
     pthread_mutex_lock(&g_lock);
-    g_recording = 0;
+    atomic_store(&g_recording, 0);
     g_stop_seq++;
     if (g_worker_done) g_stop_ack = g_stop_seq;
     pthread_cond_broadcast(&g_stop_cond);
@@ -210,12 +211,12 @@ unsigned long blood_whisper_audio_len(void) {
 
 void blood_whisper_audio_shutdown(void) {
     pthread_mutex_lock(&g_lock);
-    if (!g_running) {
+    if (!atomic_load(&g_running)) {
         pthread_mutex_unlock(&g_lock);
         return;
     }
-    g_running = 0;
-    g_recording = 0;
+    atomic_store(&g_running, 0);
+    atomic_store(&g_recording, 0);
     pthread_cond_broadcast(&g_stop_cond);
     pthread_mutex_unlock(&g_lock);
     pthread_join(g_thread, NULL);

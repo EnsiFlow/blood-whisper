@@ -34,14 +34,15 @@ cd "$REPO_DIR"
 "$BLOOD_BIN" build blood_whisper.main -o ./blood-whisper
 
 echo "==> 4. Installation du binaire dans $BIN_DIR..."
-pkill -9 -f "blood-whisper" 2>/dev/null || true
+pkill -TERM -x blood-whisper 2>/dev/null || true
+sleep 1
 rm -f "$BIN_DIR/blood-whisper"
 cp ./blood-whisper "$BIN_DIR/blood-whisper"
 chmod +x "$BIN_DIR/blood-whisper"
 
 echo "==> 5. Installation du plugin Quickshell Omarchy..."
 mkdir -p "$PLUGIN_DIR"
-cp "$REPO_DIR/omarchy-plugin/blood.whisper/"* "$PLUGIN_DIR/"
+cp -r "$REPO_DIR/omarchy-plugin/blood.whisper/." "$PLUGIN_DIR/"
 
 if [ -f "$SHELL_JSON" ]; then
   python3 -c '
@@ -58,16 +59,25 @@ if not any(item.get("id") == "blood.whisper" for item in plugins):
 with open(p, "w") as f:
     json.dump(data, f, indent=2)
 '
+else
+  echo "Avertissement : shell.json absent, plugin non enregistré dans la barre."
 fi
 
 echo "==> 6. Configuration Hyprland (autostart & raccourcis)..."
 AUTOSTART="$HOME/.config/hypr/autostart.lua"
 BINDINGS="$HOME/.config/hypr/bindings.lua"
 
+mkdir -p "$(dirname "$AUTOSTART")"
+if [ ! -f "$AUTOSTART" ]; then
+  echo "o.launch_on_start(\"$BIN_DIR/blood-whisper daemon\")" > "$AUTOSTART"
+fi
 if [ -f "$AUTOSTART" ] && ! grep -q "blood-whisper" "$AUTOSTART"; then
   echo "o.launch_on_start(\"$BIN_DIR/blood-whisper daemon\")" >> "$AUTOSTART"
 fi
 
+if [ ! -f "$BINDINGS" ]; then
+  touch "$BINDINGS"
+fi
 if [ -f "$BINDINGS" ] && ! grep -q "blood-whisper" "$BINDINGS"; then
   cat << 'LUA' >> "$BINDINGS"
 

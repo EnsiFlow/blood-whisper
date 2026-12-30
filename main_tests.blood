@@ -1,0 +1,22 @@
+test "valid_pack_name" {
+    assert blood_whisper.valid_pack_name("en-es-it-pt")
+    assert blood_whisper.valid_pack_name("fr-de")
+    assert !blood_whisper.valid_pack_name("")
+    assert !blood_whisper.valid_pack_name("bad/name")
+    assert !blood_whisper.valid_pack_name("bad..name")
+    assert !blood_whisper.valid_pack_name("bad name")
+}
+
+test "sockaddr_un bounds" {
+    match blood_whisper.sockaddr_un("/tmp/x.sock") {
+        .Some(v) => assert v.1 > 0,
+        .None => assert false,
+    }
+    let long_path = "/tmp/".clone()
+    for _ in 0..120 { long_path.push("a") }
+    long_path.push(".sock")
+    match blood_whisper.sockaddr_un(long_path) {
+        .Some(_) => assert false,
+        .None => assert true,
+    }
+}

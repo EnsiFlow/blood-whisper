@@ -1,0 +1,20 @@
+{
+  "ready": "Pronto",
+  "listening": "Ouvindo",
+  "stopped": "Parado",
+  "nopack": "Sem pacote",
+  "loading": "Baixando...",
+  "packError": "Erro de pacote",
+  "activeLang": "IDIOMA ATIVO",
+  "installed": "PACOTES INSTALADOS",
+  "recShort": "Recomendado",
+  "dlPack": "Baixar pacote (38)",
+  "hidePacks": "Pacotes oficiais (↕)",
+  "startD": "Iniciar serviço",
+  "stopRec": "Parar gravação",
+  "dictate": "Ditar agora",
+  "shortcuts": "ATALHOS",
+  "holdAlt": "Segurar Alt Dir.",
+  "dictAction": "Ditar",
+  "escCancel": "Cancelar"
+}
