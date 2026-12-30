@@ -3,9 +3,10 @@ Package {
     version: "0.1.0"
     entry: "blood_whisper.main"
     ffi: Ffi {
-        symbols: ["tinyasr_*", "dlopen", "dlsym", "@indirect", "bind", "connect", "accept", "listen", "socket", "unlink"]
+        symbols: ["tinyasr_*", "dlopen", "dlsym", "@indirect", "bind", "connect", "accept", "listen", "socket", "unlink", "blood_whisper_*"]
         common: Link {
-            libs: ["tinyasr", "dl", "pthread", "m"]
+            c_sources: ["models.c", "pulse.c"]
+            libs: ["tinyasr", "pulse-simple", "dl", "pthread", "m"]
             lib_dirs: ["."]
             ld_flags: []
         }

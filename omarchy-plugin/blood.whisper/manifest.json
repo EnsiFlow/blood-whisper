@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "blood.whisper",
+  "name": "Blood Whisper",
+  "version": "1.0.0",
+  "author": "ensy",
+  "description": "Indicateur de dictée vocale TinyASR",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Blood Whisper",
+    "description": "Indicateur de dictée vocale TinyASR",
+    "category": "Audio",
+    "defaultSection": "right",
+    "allowMultiple": false
+  }
+}
