@@ -109,7 +109,7 @@ Every feature is accessible from the Omarchy bar popup, or via CLI commands:
 | `blood-whisper set-lang <code>` | Switches the active transcription language (`en`, `fr`, `de`, `es`, etc.). |
 | `blood-whisper packs` | Lists locally installed packs and the active pack. |
 | `blood-whisper install-auto` | Downloads and activates the official pack matching your system `LANG`. |
-| `blood-whisper install-lang <pack>` | Downloads and activates an official pack from [dkaraush/tinyasr](https://github.com). |
+| `blood-whisper install-lang <pack>` | Downloads and activates an official pack from [dkaraush/tinyasr](https://github.com/dkaraush/tinyasr). |
 | `blood-whisper remove-lang <pack>` | Deletes an installed pack and falls back to another installed pack if available. |
 | `blood-whisper quit` | Cleanly shuts down the daemon and frees memory. |
 
