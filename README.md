@@ -15,8 +15,7 @@ Written in **Blood** and **C**, it embeds the **TinyASR** neural engine (Telegra
 
 | Idle Window | Active Dictation (`Right Alt` held) |
 | :---: | :---: |
-| ![Idle Window](assets/screenshot-2.png) | ![Window with Red Border & Glow](assets/screenshot-3.png) |
-
+| ![Idle Window](assets/screenshot-3.png) | ![Window with Red Border & Glow](assets/screenshot-2.png) |
 ---
 
 ## Features

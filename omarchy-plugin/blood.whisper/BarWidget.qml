@@ -36,7 +36,11 @@ BarWidget {
       "hidePacks":  { en: "Official packs (scroll ↕)", fr: "Packs officiels (défiler ↕)", de: "Offizielle Pakete (↕)", es: "Paquetes oficiales (↕)", it: "Pacchetti ufficiali (↕)", pt: "Pacotes oficiais (↕)", ru: "Официальные пакеты (↕)", ja: "公式パック一覧 (↕)" },
       "startD":     { en: "Start daemon", fr: "Démarrer le démon", de: "Dienst starten", es: "Iniciar servicio", it: "Avvia demone", pt: "Iniciar serviço", ru: "Запустить службу", ja: "デーモンを起動" },
       "stopRec":    { en: "Stop recording", fr: "Arrêter l'enregistrement", de: "Aufnahme stoppen", es: "Detener grabación", it: "Ferma registrazione", pt: "Parar gravação", ru: "Остановить запись", ja: "録音を停止" },
-      "dictate":    { en: "Dictate now", fr: "Dicter maintenant", de: "Jetzt diktieren", es: "Dictar ahora", it: "Detta ora", pt: "Ditar agora", ru: "Диктовать сейчас", ja: "今すぐ音声入力" }
+      "dictate":    { en: "Dictate now", fr: "Dicter maintenant", de: "Jetzt diktieren", es: "Dictar ahora", it: "Detta ora", pt: "Ditar agora", ru: "Диктовать сейчас", ja: "今すぐ音声入力" },
+      "shortcuts":  { en: "SHORTCUTS", fr: "RACCOURCIS", de: "TASTENKÜRZEL", es: "ATAJOS", it: "SCORCIATOIE", pt: "ATALHOS", ru: "КЛАВИШИ", ja: "ショートカット" },
+      "holdAlt":    { en: "Hold Right Alt", fr: "Maintenir Alt Droite", de: "Rechte Alt halten", es: "Mantener Alt Der.", it: "Tieni Alt Destro", pt: "Segurar Alt Dir.", ru: "Удерж. прав. Alt", ja: "右Altを長押し" },
+      "dictAction": { en: "Dictate", fr: "Dicter", de: "Diktieren", es: "Dictar", it: "Dettare", pt: "Ditar", ru: "Диктовка", ja: "音声入力" },
+      "escCancel":  { en: "Cancel", fr: "Annuler", de: "Abbrechen", es: "Cancelar", it: "Annulla", pt: "Cancelar", ru: "Отмена", ja: "キャンセル" }
     }
     var entry = dict[key]
     if (!entry) return key
@@ -317,7 +321,7 @@ BarWidget {
         Text {
           text: root.installingPack ? root.t("loading") : (root.whisperState === "recording" ? root.t("listening") : (root.whisperState === "idle" ? root.t("ready") : (root.whisperState === "no-model" ? root.t("nopack") : root.t("stopped"))))
           color: root.whisperState === "recording" ? "#ff3b30" : (root.whisperState === "idle" || root.installingPack ? Commons.Color.accent : Commons.Color.foreground)
-          font.pixelSize: 12
+          font.pixelSize: 11
           font.bold: true
         }
       }
@@ -418,6 +422,38 @@ BarWidget {
           else root.bar.run(bin + " start")
           root.close()
         }
+      }
+
+      PanelSeparator { Layout.fillWidth: true }
+
+      RowLayout {
+        Layout.alignment: Qt.AlignHCenter
+        Layout.topMargin: Style.space(2)
+        spacing: Style.space(6)
+
+        Rectangle {
+          radius: 4
+          color: "#1affffff"
+          border.color: "#2effffff"
+          border.width: 1
+          implicitWidth: k1.implicitWidth + 10
+          implicitHeight: k1.implicitHeight + 4
+          Text { id: k1; anchors.centerIn: parent; text: "Right Alt"; color: Commons.Color.accent; font.pixelSize: 10; font.bold: true }
+        }
+        Text { text: root.t("dictAction"); color: Commons.Color.foreground; opacity: 0.65; font.pixelSize: 11 }
+
+        Text { text: "·"; color: Commons.Color.foreground; opacity: 0.35; font.pixelSize: 12; Layout.leftMargin: 2; Layout.rightMargin: 2 }
+
+        Rectangle {
+          radius: 4
+          color: "#1affffff"
+          border.color: "#2effffff"
+          border.width: 1
+          implicitWidth: k2.implicitWidth + 10
+          implicitHeight: k2.implicitHeight + 4
+          Text { id: k2; anchors.centerIn: parent; text: "Esc"; color: Commons.Color.accent; font.pixelSize: 10; font.bold: true }
+        }
+        Text { text: root.t("escCancel"); color: Commons.Color.foreground; opacity: 0.65; font.pixelSize: 11 }
       }
     }
   }
