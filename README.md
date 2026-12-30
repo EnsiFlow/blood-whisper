@@ -55,7 +55,7 @@ chmod +x install.sh
 ./install.sh
 ```
 
-*(Replace `ensy` with your GitHub username if you forked the repository.)*
+*(Replace `EnsiFlow` with your GitHub username if you forked the repository.)*
 
 The `install.sh` script automates the entire setup:
 1. Installs missing system packages (`libpulse`, `wl-clipboard`, `wtype`).
@@ -80,7 +80,12 @@ blood-whisper/
 ├── libtinyasr.a            # Precompiled TinyASR static library
 ├── package.blood           # Blood package & linker configuration
 ├── install.sh              # End-to-end build, install, and Omarchy setup script
+├── AGENTS.md               # AI coding assistant instructions for the repository
+├── .agents/
+│   └── skills/blood/       # Blood language reference, examples & compiler guide
 ├── assets/                 # README preview screenshots
+├── models/                 # Source VAD (silero_vad.onnx) & punctuation (tinypar.tpar) models
+├── sounds/                 # Source WAV feedback audio files (start, stop, cancel, error)
 └── omarchy-plugin/
     └── blood.whisper/      # Native Quickshell widget & popup panel for Omarchy
         ├── manifest.json
