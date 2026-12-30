@@ -24,6 +24,7 @@ extern service PulseAudio {
     fn audio_copy(mut pcm: [f32], mut len: u64) -> i32 = "blood_whisper_audio_copy";
     fn audio_ptr() -> std.ffi.Ptr<f32> = "blood_whisper_audio_ptr";
     fn audio_len() -> u64 = "blood_whisper_audio_len";
+    fn audio_level() -> f32 = "blood_whisper_audio_level";
     fn audio_shutdown() = "blood_whisper_audio_shutdown";
 }
 
@@ -495,13 +496,20 @@ pub fn cancel_recording(mut d: Daemon) -> str needs { std.sys.Process, std.sys.E
     "OK cancelled"
 }
 
+pub fn format_level(v: f32) -> str {
+    let scaled = v * 100.0
+    let pct = if scaled < 0.0 { 0 } else if scaled > 100.0 { 100 } else { scaled.to_i64() }
+    if pct == 100 { "1.00" } else if pct < 10 { "0.0$pct" } else { "0.$pct" }
+}
+
 pub fn handle_line(mut d: Daemon, line: str, move conn: std.os.Fd) -> () needs { std.Unsafe, std.sys.Net, std.sys.Clock, std.sys.Process, std.sys.Fs, std.sys.Env, std.sys.Stdio, Embedded, PulseAudio, TinyAsr, std.mem.Arena } {
+    let level_str = if d.capturing { format_level(PulseAudio.audio_level()) } else { "0.00" }
     let reply = match line {
         "start" => start_recording(mut d),
         "stop" => stop_recording(mut d),
         "cancel" => cancel_recording(mut d),
         "ping" => "OK pong",
-        "status" => if d.models == 0 { "{\"status\":\"no-model\",\"lang\":\"\"}" } else if d.capturing { "{\"status\":\"recording\",\"lang\":${json_string(d.lang)}}" } else { "{\"status\":\"idle\",\"lang\":${json_string(d.lang)}}" },
+        "status" => if d.models == 0 { "{\"status\":\"no-model\",\"lang\":\"\",\"level\":$level_str}" } else if d.capturing { "{\"status\":\"recording\",\"lang\":${json_string(d.lang)},\"level\":$level_str}" } else { "{\"status\":\"idle\",\"lang\":${json_string(d.lang)},\"level\":$level_str}" },
         "packs" => list_installed_packs_json(),
         "langs" => list_langs_json(d),
         "quit" => "OK bye",

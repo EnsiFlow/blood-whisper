@@ -8,6 +8,7 @@
 #include <string.h>
 #include <stdint.h>
 #include <time.h>
+#include <math.h>
 
 #define SAMPLE_RATE 16000
 #define CHUNK_SAMPLES 160
@@ -23,6 +24,7 @@ static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t g_stop_cond = PTHREAD_COND_INITIALIZER;
 static _Atomic int g_running = 0;
 static _Atomic int g_recording = 0;
+static _Atomic float g_level = 0.0f;
 static int g_worker_done = 0;
 static int g_stream_error = 0;
 static int g_read_error = 0;
@@ -63,6 +65,19 @@ static void *audio_worker(void *arg) {
             pthread_mutex_unlock(&g_lock);
             break;
         }
+        {
+            // RMS of this chunk, compressed with a sqrt curve so quiet
+            // speech still moves the capsule and loud peaks saturate.
+            double sum_sq = 0.0;
+            for (int i = 0; i < CHUNK_SAMPLES; i++) {
+                double s = (double)buf[i] / 32768.0;
+                sum_sq += s * s;
+            }
+            float raw = sqrtf((float)(sum_sq / CHUNK_SAMPLES) * 3.0f);
+            if (raw > 1.0f) raw = 1.0f;
+            float prev = atomic_load(&g_level);
+            atomic_store(&g_level, 0.65f * raw + 0.35f * prev);
+        }
         pthread_mutex_lock(&g_lock);
         for (int i = 0; i < CHUNK_SAMPLES; i++) {
             float s = (float)buf[i] / 32768.0f;
@@ -86,6 +101,7 @@ static void *audio_worker(void *arg) {
     }
     pthread_mutex_lock(&g_lock);
     atomic_store(&g_recording, 0);
+    atomic_store(&g_level, 0.0f);
     g_worker_done = 1;
     g_stop_ack = g_stop_seq;
     pthread_cond_broadcast(&g_stop_cond);
@@ -164,6 +180,7 @@ int blood_whisper_audio_start(void) {
 int blood_whisper_audio_stop(void) {
     pthread_mutex_lock(&g_lock);
     atomic_store(&g_recording, 0);
+    atomic_store(&g_level, 0.0f);
     g_stop_seq++;
     if (g_worker_done) g_stop_ack = g_stop_seq;
     pthread_cond_broadcast(&g_stop_cond);
@@ -202,6 +219,10 @@ const float *blood_whisper_audio_ptr(void) {
     return p;
 }
 
+float blood_whisper_audio_level(void) {
+    return atomic_load(&g_level);
+}
+
 unsigned long blood_whisper_audio_len(void) {
     pthread_mutex_lock(&g_lock);
     unsigned long n = g_rec_len;
@@ -217,6 +238,7 @@ void blood_whisper_audio_shutdown(void) {
     }
     atomic_store(&g_running, 0);
     atomic_store(&g_recording, 0);
+    atomic_store(&g_level, 0.0f);
     pthread_cond_broadcast(&g_stop_cond);
     pthread_mutex_unlock(&g_lock);
     pthread_join(g_thread, NULL);
