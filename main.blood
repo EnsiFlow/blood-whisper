@@ -57,6 +57,7 @@ pub struct Daemon {
     models: u64,
     listener: i32,
     capturing: bool,
+    lang: str,
     pcm: Vec<f32>,
 }
 
@@ -138,6 +139,46 @@ pub fn french_language(models: u64) -> str needs { TinyAsr } {
     "fr"
 }
 
+
+pub fn saved_lang_path() -> str needs { std.sys.Env } {
+    let dir = cache_dir()
+    "$dir/lang.txt"
+}
+
+pub fn load_saved_lang(models: u64) -> str needs { std.sys.Env, std.sys.Fs, TinyAsr } {
+    let path = saved_lang_path()
+    if try { std.sys.Fs.exists(path)? } catch { std.sys.IoError { .. } => false } {
+        let raw = try { std.sys.Fs.read_text(path)? } catch { std.sys.IoError { .. } => "", _ => "" }
+        let trimmed = raw.trim()
+        if !trimmed.is_empty() { return trimmed }
+    }
+    french_language(models)
+}
+
+pub fn save_lang(lang: str) -> () needs { std.sys.Env, std.sys.Fs } {
+    let dir = cache_dir()
+    let _ = try { std.sys.Fs.make_dir_all(dir)? } catch { std.sys.IoError { .. } => () }
+    let _ = try { std.sys.Fs.write(saved_lang_path(), std.bytes.of_str(lang))? } catch { std.sys.IoError { .. } => () }
+}
+
+pub fn list_langs_json(d: Daemon) -> str needs { TinyAsr } {
+    let arr = "["
+    if d.models != 0 {
+        let count = TinyAsr.tinyasr_lang_count(d.models)
+        for i in 0..count {
+            let l = try { TinyAsr.tinyasr_lang(d.models, i).to_str()? } catch { std.Malformed { .. } => "" }
+            if !l.is_empty() {
+                if arr.len() > 1 { arr.push(",") }
+                arr.push("\"")
+                arr.push(l)
+                arr.push("\"")
+            }
+        }
+    }
+    arr.push("]")
+    "{\"current\":\"${d.lang}\",\"available\":$arr}"
+}
+
 pub fn run_status(program: str, args: [str]) -> () needs { std.sys.Process } {
     let cmd = std.sys.command(program)
     for a in args { std.sys.arg(mut cmd, a) }
@@ -179,7 +220,7 @@ pub fn start_recording(mut d: Daemon) -> str needs { std.sys.Process, std.sys.En
 pub fn transcribe(mut d: Daemon) -> str needs { TinyAsr, std.mem.Arena } {
     if d.models == 0 { return "" }
     let err = error_buffer()
-    let lang = try { std.ffi.CStr.from_bytes(std.bytes.of_str(french_language(d.models)))? } catch { std.Malformed { .. } => return "" }
+    let lang = try { std.ffi.CStr.from_bytes(std.bytes.of_str(d.lang))? } catch { std.Malformed { .. } => return "" }
     let file = TinyAsr.tinyasr_file_new(d.models, lang, 0, mut err.slice_mut(0, 512))
     if file == 0 { return "" }
     if d.pcm.len() > 0 { TinyAsr.tinyasr_file_push(file, d.pcm.view_of()) }
@@ -241,15 +282,27 @@ pub fn cancel_recording(mut d: Daemon) -> str needs { std.sys.Process, std.sys.E
     "OK cancelled"
 }
 
-pub fn handle_line(mut d: Daemon, line: str, move conn: std.os.Fd) -> () needs { std.Unsafe, std.sys.Net, std.sys.Clock, std.sys.Process, std.sys.Env, PulseAudio, TinyAsr, std.mem.Arena } {
+pub fn handle_line(mut d: Daemon, line: str, move conn: std.os.Fd) -> () needs { std.Unsafe, std.sys.Net, std.sys.Clock, std.sys.Process, std.sys.Fs, std.sys.Env, PulseAudio, TinyAsr, std.mem.Arena } {
     let reply = match line {
         "start" => start_recording(mut d),
         "stop" => stop_recording(mut d),
         "cancel" => cancel_recording(mut d),
         "ping" => "OK pong",
-        "status" => if d.capturing { "{\"status\":\"recording\"}" } else { "{\"status\":\"idle\"}" },
+        "status" => if d.capturing { "{\"status\":\"recording\",\"lang\":\"${d.lang}\"}" } else { "{\"status\":\"idle\",\"lang\":\"${d.lang}\"}" },
+        "langs" => list_langs_json(d),
         "quit" => "OK bye",
-        _ => "ERR unknown command",
+        _ => if line.starts_with("set-lang ") {
+            let next_lang = line[9..line.len()].trim()
+            if !next_lang.is_empty() {
+                d.lang = next_lang.clone()
+                save_lang(next_lang)
+                "OK $next_lang"
+            } else {
+                "ERR empty lang"
+            }
+        } else {
+            "ERR unknown command"
+        },
     }
     let _ = try { std.sys.Net.send(conn, std.bytes.of_str("$reply\n"))? } catch { std.sys.IoError { .. } => () }
     let _ = std.os.into_raw(move conn)
@@ -285,7 +338,8 @@ pub fn serve() -> u8 needs { std.Unsafe, std.sys.Host, std.os.Libc, std.sys.Proc
     if listened != 0 { PulseAudio.audio_shutdown(); return 1 }
     let poller = try { std.sys.Poll.open()? } catch { std.sys.IoError { .. } => { PulseAudio.audio_shutdown(); return 1 } }
     let _ = try { std.sys.Poll.register(mut poller, listener_raw, std.sys.Token { raw: 1 }, std.sys.Interest.of(.Readable))? } catch { std.sys.IoError { .. } => { PulseAudio.audio_shutdown(); return 1 } }
-    let d = Daemon { models: models, listener: listener_raw, capturing: false, pcm: Vec.new() }
+    let initial_lang = load_saved_lang(models)
+    let d = Daemon { models: models, listener: listener_raw, capturing: false, lang: initial_lang, pcm: Vec.new() }
     let ready = Vec.with_capacity(64)
     let done = false
     loop {
@@ -342,7 +396,10 @@ pub fn main() -> u8 needs { std.sys.Host, std.os.Libc } {
         2
     } else if args[0] == "daemon" {
         provide { std.Unsafe } { provide { PulseAudio } { provide { TinyAsr } { provide { UnixSys } { provide { std.mem.Arena } { provide { Embedded } { serve() } } } } } }
-    } else if args[0] == "start" || args[0] == "stop" || args[0] == "cancel" || args[0] == "status" || args[0] == "quit" {
+    } else if args[0] == "set-lang" && args.len() >= 2 {
+        let l = args[1]
+        provide { UnixSys } { send_command("set-lang $l") }
+    } else if args[0] == "start" || args[0] == "stop" || args[0] == "cancel" || args[0] == "status" || args[0] == "langs" || args[0] == "quit" {
         provide { UnixSys } { send_command(args[0]) }
     } else {
         std.sys.Stdio.eprintln("usage: blood-whisper daemon | start | stop | cancel | status")
