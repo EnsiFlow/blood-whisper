@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -e
+export PATH="$HOME/.blood/bin:$PATH"
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BIN_DIR="$HOME/.local/bin"
@@ -11,7 +12,7 @@ blood build blood_whisper.main -o ./blood-whisper
 
 echo "==> 2. Installation du binaire dans $BIN_DIR..."
 mkdir -p "$BIN_DIR"
-pkill -9 -f "blood-whisper" 2>/dev/null || true
+pkill -9 -x blood-whisper 2>/dev/null || true
 rm -f "$BIN_DIR/blood-whisper"
 cp ./blood-whisper "$BIN_DIR/blood-whisper"
 chmod +x "$BIN_DIR/blood-whisper"

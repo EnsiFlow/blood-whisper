@@ -5,7 +5,7 @@ Package {
     ffi: Ffi {
         symbols: ["tinyasr_*", "dlopen", "dlsym", "@indirect", "bind", "connect", "accept", "listen", "socket", "unlink", "blood_whisper_*"]
         common: Link {
-            c_sources: ["models.c", "pulse.c"]
+            c_sources: ["models.c", "pulse.c", "sounds.c"]
             libs: ["tinyasr", "pulse-simple", "dl", "pthread", "m"]
             lib_dirs: ["."]
             ld_flags: []
