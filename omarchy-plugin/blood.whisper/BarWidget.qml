@@ -26,32 +26,6 @@ BarWidget {
     return "en-es-it-pt"
   }
 
-  function t(key) {
-    var dict = {
-      "ready":      { en: "Ready", fr: "Prêt", de: "Bereit", es: "Listo", it: "Pronto", pt: "Pronto", ru: "Готов", ja: "準備完了" },
-      "listening":  { en: "Listening", fr: "En écoute", de: "Hört zu", es: "Escuchando", it: "In ascolto", pt: "Ouvindo", ru: "Слушаю", ja: "録音中" },
-      "stopped":    { en: "Stopped", fr: "Arrêté", de: "Gestoppt", es: "Detenido", it: "Fermo", pt: "Parado", ru: "Остановлен", ja: "停止中" },
-      "nopack":     { en: "No pack", fr: "Sans pack", de: "Kein Paket", es: "Sin paquete", it: "Nessun pacchetto", pt: "Sem pacote", ru: "Нет пакета", ja: "パックなし" },
-      "loading":    { en: "Downloading...", fr: "Téléchargement...", de: "Lädt...", es: "Descargando...", it: "Scaricamento...", pt: "Baixando...", ru: "Загрузка...", ja: "ダウンロード中..." },
-      "packError":  { en: "Pack error", fr: "Erreur pack", de: "Paketfehler", es: "Error de paquete", it: "Errore pacchetto", pt: "Erro de pacote", ru: "Ошибка пакета", ja: "パックエラー" },
-      "activeLang": { en: "ACTIVE LANGUAGE", fr: "LANGUE ACTIVE", de: "AKTIVE SPRACHE", es: "IDIOMA ACTIVO", it: "LINGUA ATTIVA", pt: "IDIOMA ATIVO", ru: "АКТИВНЫЙ ЯЗЫК", ja: "使用中の言語" },
-      "installed":  { en: "INSTALLED PACKS", fr: "PACKS INSTALLÉS", de: "INSTALLIERTE PAKETE", es: "PAQUETES INSTALADOS", it: "PACCHETTI INSTALLATI", pt: "PACOTES INSTALADOS", ru: "УСТАНОВЛЕННЫЕ ПАКЕТЫ", ja: "インストール済み" },
-      "recShort":   { en: "Recommended", fr: "Recommandé", de: "Empfohlen", es: "Recomendado", it: "Consigliato", pt: "Recomendado", ru: "Рекомендуемый", ja: "推奨パック" },
-      "dlPack":     { en: "Download a pack (38)", fr: "Télécharger un pack (38)", de: "Paket laden (38)", es: "Descargar paquete (38)", it: "Scarica pacchetto (38)", pt: "Baixar pacote (38)", ru: "Скачать пакет (38)", ja: "パックをダウンロード (38)" },
-      "hidePacks":  { en: "Official packs (scroll ↕)", fr: "Packs officiels (défiler ↕)", de: "Offizielle Pakete (↕)", es: "Paquetes oficiales (↕)", it: "Pacchetti ufficiali (↕)", pt: "Pacotes oficiais (↕)", ru: "Официальные пакеты (↕)", ja: "公式パック一覧 (↕)" },
-      "startD":     { en: "Start daemon", fr: "Démarrer le démon", de: "Dienst starten", es: "Iniciar servicio", it: "Avvia demone", pt: "Iniciar serviço", ru: "Запустить службу", ja: "デーモンを起動" },
-      "stopRec":    { en: "Stop recording", fr: "Arrêter l'enregistrement", de: "Aufnahme stoppen", es: "Detener grabación", it: "Ferma registrazione", pt: "Parar gravação", ru: "Остановить запись", ja: "録音を停止" },
-      "dictate":    { en: "Dictate now", fr: "Dicter maintenant", de: "Jetzt diktieren", es: "Dictar ahora", it: "Detta ora", pt: "Ditar agora", ru: "Диктовать сейчас", ja: "今すぐ音声入力" },
-      "shortcuts":  { en: "SHORTCUTS", fr: "RACCOURCIS", de: "TASTENKÜRZEL", es: "ATAJOS", it: "SCORCIATOIE", pt: "ATALHOS", ru: "КЛАВИШИ", ja: "ショートカット" },
-      "holdAlt":    { en: "Hold Right Alt", fr: "Maintenir Alt Droite", de: "Rechte Alt halten", es: "Mantener Alt Der.", it: "Tieni Alt Destro", pt: "Segurar Alt Dir.", ru: "Удерж. прав. Alt", ja: "右Altを長押し" },
-      "dictAction": { en: "Dictate", fr: "Dicter", de: "Diktieren", es: "Dictar", it: "Dettare", pt: "Ditar", ru: "Диктовка", ja: "音声入力" },
-      "escCancel":  { en: "Cancel", fr: "Annuler", de: "Abbrechen", es: "Cancelar", it: "Annulla", pt: "Cancelar", ru: "Отмена", ja: "キャンセル" }
-    }
-    var entry = dict[key]
-    if (!entry) return key
-    return entry[sysLang] || entry["en"]
-  }
-
   function fullLangName(code) {
     var names = {
       "en": { en: "English", fr: "Anglais", de: "Englisch", es: "Inglés", it: "Inglese", pt: "Inglês", ru: "Английский", ja: "英語" },
@@ -162,6 +136,19 @@ BarWidget {
     "tk", "tg", "mn", "my", "am", "bn", "ku"
   ]
 
+  // Official packs not yet installed: the download list must not duplicate
+  // packs already shown under INSTALLED PACKS.
+  readonly property var availableOfficialPacks: {
+    var out = []
+    for (var i = 0; i < root.allOfficialPacks.length; i++) {
+      if (root.installedPacks.indexOf(root.allOfficialPacks[i]) === -1)
+        out.push(root.allOfficialPacks[i])
+    }
+    return out
+  }
+
+  Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
+
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
@@ -185,10 +172,7 @@ BarWidget {
     installingPack = true
     packError = false
     activePackName = packId
-    var bin = root.binPath
-    var restart = "hyprctl dispatch \"hl.dsp.exec_cmd('" + bin + " daemon')\""
-    var action = bin + " " + actionCmd + " " + packId + " && " + bin + " quit"
-    packProc.command = ["sh", "-c", "rc=0; " + action + "; rc=$?; sleep 0.3; " + restart + "; exit $rc"]
+    packProc.command = [root.binPath, actionCmd, packId]
     packProc.running = true
   }
 
@@ -209,7 +193,6 @@ BarWidget {
   Process {
     id: statusProc
     command: [root.binPath, "status"]
-    running: true
     stdout: StdioCollector {
       onStreamFinished: {
         try {
@@ -257,8 +240,16 @@ BarWidget {
       root.packError = code !== 0
       root.activePackName = ""
       root.packsExpanded = false
+      if (code === 0) {
+        reloadProc.running = true
+      }
       reloadTimer.start()
     }
+  }
+
+  Process {
+    id: reloadProc
+    command: [root.binPath, "reload"]
   }
 
   Timer {
@@ -269,9 +260,10 @@ BarWidget {
   }
 
   Timer {
-    interval: 250
-    running: true
+    id: statusTimer
+    interval: 1000
     repeat: true
+    running: root.panelOpen || root.isRecording
     onTriggered: { if (!statusProc.running) statusProc.running = true }
   }
 
@@ -284,16 +276,16 @@ BarWidget {
     activeColor: root.isRecording ? "#ff3b30" : Commons.Color.accent
     useActiveColor: true
     tooltipText: root.isRecording
-      ? "Blood Whisper (" + root.currentLang.toUpperCase() + ") : " + root.t("listening")
+      ? "Blood Whisper (" + root.currentLang.toUpperCase() + ") : " + strings.t("listening")
       : (root.whisperState === "idle"
           ? "Blood Whisper (" + root.currentLang.toUpperCase() + ")"
           : (root.whisperState === "no-model"
-              ? "Blood Whisper : " + root.t("nopack")
-              : "Blood Whisper : " + root.t("stopped")))
+              ? "Blood Whisper : " + strings.t("nopack")
+              : "Blood Whisper : " + strings.t("stopped")))
     onPressed: function(b) {
       if (b === Qt.RightButton && root.bar) {
-        if (root.isRecording) root.bar.run(root.binPath + " stop")
-        else if (root.whisperState === "idle") root.bar.run(root.binPath + " start")
+        if (root.isRecording) { root.bar.run(root.binPath + " stop"); root.refreshAll() }
+        else if (root.whisperState === "idle") { root.bar.run(root.binPath + " start"); root.refreshAll() }
       } else {
         root.toggle()
       }
@@ -320,6 +312,7 @@ BarWidget {
         Layout.fillWidth: true
         spacing: Style.space(8)
         Text {
+          textFormat: Text.PlainText
           text: "\uf130  Blood Whisper"
           color: Commons.Color.foreground
           font.pixelSize: 14
@@ -328,7 +321,8 @@ BarWidget {
           elide: Text.ElideRight
         }
         Text {
-          text: root.packError ? root.t("packError") : (root.installingPack ? root.t("loading") : (root.whisperState === "recording" ? root.t("listening") : (root.whisperState === "idle" ? root.t("ready") : (root.whisperState === "no-model" ? root.t("nopack") : root.t("stopped")))))
+          textFormat: Text.PlainText
+          text: root.packError ? strings.t("packError") : (root.installingPack ? strings.t("loading") : (root.whisperState === "recording" ? strings.t("listening") : (root.whisperState === "idle" ? strings.t("ready") : (root.whisperState === "no-model" ? strings.t("nopack") : strings.t("stopped")))))
           color: root.packError || root.whisperState === "recording" ? "#ff3b30" : (root.whisperState === "idle" || root.installingPack ? Commons.Color.accent : Commons.Color.foreground)
           font.pixelSize: 11
           font.bold: true
@@ -336,7 +330,7 @@ BarWidget {
       }
 
       PanelSeparator { visible: root.availableLangs.length > 0; Layout.fillWidth: true }
-      PanelSectionHeader { visible: root.availableLangs.length > 0; text: root.t("activeLang") }
+      PanelSectionHeader { visible: root.availableLangs.length > 0; text: strings.t("activeLang") }
 
       Repeater {
         model: root.availableLangs
@@ -355,7 +349,7 @@ BarWidget {
       }
 
       PanelSeparator { visible: root.installedPacks.length > 0; Layout.fillWidth: true }
-      PanelSectionHeader { visible: root.installedPacks.length > 0; text: root.t("installed") }
+      PanelSectionHeader { visible: root.installedPacks.length > 0; text: strings.t("installed") }
 
       Repeater {
         model: root.installedPacks
@@ -383,22 +377,23 @@ BarWidget {
       PopupMenuRow {
         visible: root.installedPacks.indexOf(root.recommendedPack) === -1
         Layout.fillWidth: true
-        text: "\uf019  " + root.t("recShort") + ": " + root.recommendedPack.toUpperCase()
+        text: "\uf019  " + strings.t("recShort") + ": " + root.recommendedPack.toUpperCase()
         onTriggered: root.runPackAction("install-lang", root.recommendedPack)
         PanelToolTip { visible: parent.hovered; text: root.packTooltip(root.recommendedPack) }
       }
 
       PopupMenuRow {
+        visible: root.availableOfficialPacks.length > 0
         Layout.fillWidth: true
-        text: root.packsExpanded ? ("\uf077  " + root.t("hidePacks")) : ("\uf078  " + root.t("dlPack"))
+        text: root.packsExpanded ? ("\uf077  " + strings.t("hidePacks")) : ("\uf078  " + strings.t("dlPack"))
         onTriggered: root.packsExpanded = !root.packsExpanded
       }
 
       ListView {
         id: packList
-        visible: root.packsExpanded
+        visible: root.packsExpanded && root.availableOfficialPacks.length > 0
         Layout.fillWidth: true
-        Layout.preferredHeight: 172
+        Layout.preferredHeight: Math.min(172, root.availableOfficialPacks.length * 26)
         clip: true
         spacing: 2
         ScrollBar.vertical: ScrollBar {
@@ -407,7 +402,7 @@ BarWidget {
           background: Rectangle { color: "#22ffffff"; radius: 2 }
           contentItem: Rectangle { radius: 2; color: Commons.Color.accent; opacity: 0.85 }
         }
-        model: root.allOfficialPacks
+        model: root.availableOfficialPacks
         delegate: PopupMenuRow {
           required property string modelData
           width: packList.width - 8
@@ -422,7 +417,7 @@ BarWidget {
       PopupMenuRow {
         visible: root.whisperState !== "no-model"
         Layout.fillWidth: true
-        text: root.whisperState === "offline" ? ("\uf04b  " + root.t("startD")) : (root.whisperState === "recording" ? ("\uf04d  " + root.t("stopRec")) : ("\uf130  " + root.t("dictate")))
+        text: root.whisperState === "offline" ? ("\uf04b  " + strings.t("startD")) : (root.whisperState === "recording" ? ("\uf04d  " + strings.t("stopRec")) : ("\uf130  " + strings.t("dictate")))
         onTriggered: {
           if (!root.bar) return
           var bin = root.binPath
@@ -447,11 +442,11 @@ BarWidget {
           border.width: 1
           implicitWidth: k1.implicitWidth + 10
           implicitHeight: k1.implicitHeight + 4
-          Text { id: k1; anchors.centerIn: parent; text: "Right Alt"; color: Commons.Color.accent; font.pixelSize: 10; font.bold: true }
+          Text { id: k1; anchors.centerIn: parent; textFormat: Text.PlainText; text: "Right Alt"; color: Commons.Color.accent; font.pixelSize: 10; font.bold: true }
         }
-        Text { text: root.t("dictAction"); color: Commons.Color.foreground; opacity: 0.65; font.pixelSize: 11 }
+        Text { textFormat: Text.PlainText; text: strings.t("dictAction"); color: Commons.Color.foreground; opacity: 0.65; font.pixelSize: 11 }
 
-        Text { text: "·"; color: Commons.Color.foreground; opacity: 0.35; font.pixelSize: 12; Layout.leftMargin: 2; Layout.rightMargin: 2 }
+        Text { textFormat: Text.PlainText; text: "·"; color: Commons.Color.foreground; opacity: 0.35; font.pixelSize: 12; Layout.leftMargin: 2; Layout.rightMargin: 2 }
 
         Rectangle {
           radius: 4
@@ -460,9 +455,9 @@ BarWidget {
           border.width: 1
           implicitWidth: k2.implicitWidth + 10
           implicitHeight: k2.implicitHeight + 4
-          Text { id: k2; anchors.centerIn: parent; text: "Esc"; color: Commons.Color.accent; font.pixelSize: 10; font.bold: true }
+          Text { id: k2; anchors.centerIn: parent; textFormat: Text.PlainText; text: "Esc"; color: Commons.Color.accent; font.pixelSize: 10; font.bold: true }
         }
-        Text { text: root.t("escCancel"); color: Commons.Color.foreground; opacity: 0.65; font.pixelSize: 11 }
+        Text { textFormat: Text.PlainText; text: strings.t("escCancel"); color: Commons.Color.foreground; opacity: 0.65; font.pixelSize: 11 }
       }
     }
   }

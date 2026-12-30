@@ -30,7 +30,7 @@ Written in **Blood** and **C**, it embeds the **TinyASR** neural engine (Telegra
   - Hold **Right Alt (`Alt_R`)**: highlights the active window with a translucent red border and targeted shadow glow without shifting window geometry.
   - Release **Right Alt (`Alt_R`)**: transcribes with automatic punctuation (`tinypar.tpar`) and pastes directly at the cursor.
   - **Escape (`Esc`)**: cancels the ongoing recording.
-- **Smart Wayland Paste:** Uses `wl-copy` + `wtype`, automatically switching to `Ctrl+Shift+V` in terminals (`foot`, `ghostty`, `kitty`, `alacritty`, `wezterm`) and `Ctrl+V` in browsers and editors.
+- **Smart Wayland Paste:** Uses `wl-copy` + `wtype`, automatically switching to `Ctrl+Shift+V` in terminals (`foot`, `ghostty`, `kitty`, `alacritty`, `wezterm`) and `Ctrl+V` in browsers and editors. The `wtype` command keeps `-m alt` held while pressing Ctrl/Ctrl+Shift+V: because Push-to-Talk is Right Alt, this prevents Wayland from receiving `Alt+Ctrl+V` / `Alt+Ctrl+Shift+V` when the key is released.
 
 ---
 

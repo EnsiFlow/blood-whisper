@@ -1,0 +1,20 @@
+{
+  "ready": "Bereit",
+  "listening": "Hört zu",
+  "stopped": "Gestoppt",
+  "nopack": "Kein Paket",
+  "loading": "Lädt...",
+  "packError": "Paketfehler",
+  "activeLang": "AKTIVE SPRACHE",
+  "installed": "INSTALLIERTE PAKETE",
+  "recShort": "Empfohlen",
+  "dlPack": "Paket laden (38)",
+  "hidePacks": "Offizielle Pakete (↕)",
+  "startD": "Dienst starten",
+  "stopRec": "Aufnahme stoppen",
+  "dictate": "Jetzt diktieren",
+  "shortcuts": "TASTENKÜRZEL",
+  "holdAlt": "Rechte Alt halten",
+  "dictAction": "Diktieren",
+  "escCancel": "Abbrechen"
+}
