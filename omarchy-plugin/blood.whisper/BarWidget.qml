@@ -540,7 +540,9 @@ BarWidget {
 
       Row {
         id: waveRow
-        anchors.centerIn: parent
+        anchors.verticalCenter: parent.verticalCenter
+        x: root.partialText !== "" ? 36 : (parent.width - width) / 2
+        Behavior on x { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
         spacing: 2.5
 
         Repeater {

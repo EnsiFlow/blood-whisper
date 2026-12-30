@@ -492,7 +492,7 @@ pub fn drop_stream(mut d: Daemon) needs { TinyAsr } {
 
 pub fn do_tick(mut d: Daemon) -> () needs { PulseAudio, TinyAsr, std.mem.Arena } {
     if !d.capturing || d.stream == 0 { return }
-    let chunk = Vec.with_capacity(4096)
+    let chunk = Vec.filled(4096, 0.0)
     let count = 0
     let _ = PulseAudio.audio_drain_new(mut chunk.view_of_mut(), mut count)
     if count == 0 { return }
