@@ -16,8 +16,12 @@ BarWidget {
   readonly property string recommendedPack: {
     if (sysLang === "fr" || sysLang === "de") return "fr-de"
     if (sysLang === "ru" || sysLang === "uk") return "en-ru-uk"
-    if (sysLang === "nl" || sysLang === "sv" || sysLang === "no" || sysLang === "da") return "nl-sv-no-da-is-af"
+    if (sysLang === "nl" || sysLang === "sv" || sysLang === "no" || sysLang === "nb" || sysLang === "da") return "nl-sv-no-da-is-af"
     if (sysLang === "pl" || sysLang === "cs" || sysLang === "sk") return "pl-cs-sk"
+    if (sysLang === "tr" || sysLang === "az") return "tr-az"
+    if (sysLang === "ka" || sysLang === "hy") return "ka-hy"
+    if (sysLang === "hi" || sysLang === "mr" || sysLang === "ur") return "hi-mr-ur"
+    if (sysLang === "id" || sysLang === "ms") return "id-ms"
     if (["ar", "ja", "ko", "zh", "vi", "he", "fa", "el"].indexOf(sysLang) !== -1) return sysLang
     return "en-es-it-pt"
   }
@@ -29,6 +33,7 @@ BarWidget {
       "stopped":    { en: "Stopped", fr: "Arrêté", de: "Gestoppt", es: "Detenido", it: "Fermo", pt: "Parado", ru: "Остановлен", ja: "停止中" },
       "nopack":     { en: "No pack", fr: "Sans pack", de: "Kein Paket", es: "Sin paquete", it: "Nessun pacchetto", pt: "Sem pacote", ru: "Нет пакета", ja: "パックなし" },
       "loading":    { en: "Downloading...", fr: "Téléchargement...", de: "Lädt...", es: "Descargando...", it: "Scaricamento...", pt: "Baixando...", ru: "Загрузка...", ja: "ダウンロード中..." },
+      "packError":  { en: "Pack error", fr: "Erreur pack", de: "Paketfehler", es: "Error de paquete", it: "Errore pacchetto", pt: "Erro de pacote", ru: "Ошибка пакета", ja: "パックエラー" },
       "activeLang": { en: "ACTIVE LANGUAGE", fr: "LANGUE ACTIVE", de: "AKTIVE SPRACHE", es: "IDIOMA ACTIVO", it: "LINGUA ATTIVA", pt: "IDIOMA ATIVO", ru: "АКТИВНЫЙ ЯЗЫК", ja: "使用中の言語" },
       "installed":  { en: "INSTALLED PACKS", fr: "PACKS INSTALLÉS", de: "INSTALLIERTE PAKETE", es: "PAQUETES INSTALADOS", it: "PACCHETTI INSTALLATI", pt: "PACOTES INSTALADOS", ru: "УСТАНОВЛЕННЫЕ ПАКЕТЫ", ja: "インストール済み" },
       "recShort":   { en: "Recommended", fr: "Recommandé", de: "Empfohlen", es: "Recomendado", it: "Consigliato", pt: "Recomendado", ru: "Рекомендуемый", ja: "推奨パック" },
@@ -141,6 +146,7 @@ BarWidget {
   property var installedPacks: []
   property string activePack: ""
   property bool installingPack: false
+  property bool packError: false
   property string activePackName: ""
   property bool packsExpanded: false
   property bool panelOpen: false
@@ -177,10 +183,12 @@ BarWidget {
   function runPackAction(actionCmd, packId) {
     if (installingPack) return
     installingPack = true
+    packError = false
     activePackName = packId
     var bin = root.binPath
     var restart = "hyprctl dispatch \"hl.dsp.exec_cmd('" + bin + " daemon')\""
-    packProc.command = ["sh", "-c", bin + " " + actionCmd + " " + packId + " && " + bin + " quit ; sleep 0.3 && " + restart]
+    var action = bin + " " + actionCmd + " " + packId + " && " + bin + " quit"
+    packProc.command = ["sh", "-c", "rc=0; " + action + "; rc=$?; sleep 0.3; " + restart + "; exit $rc"]
     packProc.running = true
   }
 
@@ -244,8 +252,9 @@ BarWidget {
 
   Process {
     id: packProc
-    onExited: function() {
+    onExited: function(code) {
       root.installingPack = false
+      root.packError = code !== 0
       root.activePackName = ""
       root.packsExpanded = false
       reloadTimer.start()
@@ -319,8 +328,8 @@ BarWidget {
           elide: Text.ElideRight
         }
         Text {
-          text: root.installingPack ? root.t("loading") : (root.whisperState === "recording" ? root.t("listening") : (root.whisperState === "idle" ? root.t("ready") : (root.whisperState === "no-model" ? root.t("nopack") : root.t("stopped"))))
-          color: root.whisperState === "recording" ? "#ff3b30" : (root.whisperState === "idle" || root.installingPack ? Commons.Color.accent : Commons.Color.foreground)
+          text: root.packError ? root.t("packError") : (root.installingPack ? root.t("loading") : (root.whisperState === "recording" ? root.t("listening") : (root.whisperState === "idle" ? root.t("ready") : (root.whisperState === "no-model" ? root.t("nopack") : root.t("stopped")))))
+          color: root.packError || root.whisperState === "recording" ? "#ff3b30" : (root.whisperState === "idle" || root.installingPack ? Commons.Color.accent : Commons.Color.foreground)
           font.pixelSize: 11
           font.bold: true
         }

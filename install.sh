@@ -7,21 +7,27 @@ PLUGIN_DIR="$HOME/.config/omarchy/plugins/blood.whisper"
 SHELL_JSON="$HOME/.config/omarchy/shell.json"
 
 echo "==> 1. Vérification des dépendances système..."
-for pkg in libpulse wl-clipboard wtype; do
+for pkg in libpulse wl-clipboard wtype curl gzip; do
   if ! pacman -Qi "$pkg" >/dev/null 2>&1; then
     sudo env OMARCHY_ALLOW_DIRECT_PACMAN=1 pacman -S --noconfirm "$pkg"
   fi
 done
 
 echo "==> 2. Recherche du compilateur Blood..."
-BLOOD_BIN=$(find "$HOME/.blood" /usr /opt -name blood -type f -executable 2>/dev/null | head -n 1)
+if command -v blood >/dev/null 2>&1; then
+  BLOOD_BIN="$(command -v blood)"
+else
+  BLOOD_BIN=$(find "$HOME/.blood" /usr /opt -name blood -type f -executable 2>/dev/null | head -n 1)
+fi
 if [ -z "$BLOOD_BIN" ]; then
   echo "Erreur : compilateur Blood introuvable. Installez Blood d'abord."
   exit 1
 fi
 mkdir -p "$BIN_DIR"
-rm -f "$BIN_DIR/blood"
-ln -s "$BLOOD_BIN" "$BIN_DIR/blood"
+if [ "$BLOOD_BIN" != "$BIN_DIR/blood" ]; then
+  rm -f "$BIN_DIR/blood"
+  ln -s "$BLOOD_BIN" "$BIN_DIR/blood"
+fi
 
 echo "==> 3. Compilation du binaire autonome..."
 cd "$REPO_DIR"

@@ -1,6 +1,9 @@
 namespace blood_whisper
 
 pub const ACTIVE_BORDER_RED: str = "rgba(ff3b30cc)"
+pub const MAX_REC_SAMPLES: u64 = 16000 * 120
+pub const AUDIO_ERR: i32 = 1
+pub const AUDIO_TOO_LONG: i32 = 2
 
 @repr(C)
 pub struct SockaddrUn {
@@ -16,8 +19,9 @@ extern service UnixSys {
 
 extern service PulseAudio {
     fn audio_init() -> i32 = "blood_whisper_audio_init";
-    fn audio_start() = "blood_whisper_audio_start";
-    fn audio_stop() = "blood_whisper_audio_stop";
+    fn audio_start() -> i32 = "blood_whisper_audio_start";
+    fn audio_stop() -> i32 = "blood_whisper_audio_stop";
+    fn audio_copy(mut pcm: [f32], mut len: u64) -> i32 = "blood_whisper_audio_copy";
     fn audio_ptr() -> std.ffi.Ptr<f32> = "blood_whisper_audio_ptr";
     fn audio_len() -> u64 = "blood_whisper_audio_len";
     fn audio_shutdown() = "blood_whisper_audio_shutdown";
@@ -73,6 +77,35 @@ pub fn socket_path() -> str needs { std.sys.Env } {
     "$base/blood-whisper.sock"
 }
 
+pub fn json_string(s: str) -> str {
+    let w = std.json.Writer.new()
+    w.str(s)
+    w.finish()
+}
+
+pub fn valid_pack_name(pack: str) -> bool {
+    if pack.is_empty() { return false }
+    let bytes = std.bytes.of_str(pack)
+    let prev_dot = false
+    for i in 0..bytes.len() {
+        let c = bytes.byte(i)
+        if c == 0x2f || (prev_dot && c == 0x2e) { return false }
+        prev_dot = c == 0x2e
+        if !std.text.is_ascii_alnum(c) && c != 0x2d { return false }
+    }
+    true
+}
+
+pub fn valid_language(models: u64, lang: str) -> bool needs { TinyAsr } {
+    if models == 0 || lang.is_empty() { return false }
+    let count = TinyAsr.tinyasr_lang_count(models)
+    for i in 0..count {
+        let l = try { TinyAsr.tinyasr_lang(models, i).to_str()? } catch { std.Malformed { .. } => "" }
+        if l == lang { return true }
+    }
+    false
+}
+
 pub fn error_buffer() -> std.bytes.Bytes {
     std.bytes.Bytes.zeroed(512)
 }
@@ -100,7 +133,6 @@ pub fn write_embedded(path: str, data: std.ffi.Ptr<u8>, length: u64) -> () needs
 pub fn extract_assets() -> str needs { std.Unsafe, std.sys.Env, std.sys.Fs, Embedded } {
     let dir = cache_dir()
     let _ = try { std.sys.Fs.make_dir_all(dir)? } catch { std.sys.IoError { .. } => () }
-    write_embedded("$dir/fr-de.tzf", Embedded.fr_de_tzf_ptr(), Embedded.fr_de_tzf_length())
     write_embedded("$dir/tinypar.tpar", Embedded.tinypar_tpar_ptr(), Embedded.tinypar_tpar_length())
     write_embedded("$dir/silero_vad.onnx", Embedded.silero_vad_onnx_ptr(), Embedded.silero_vad_onnx_length())
     write_embedded("$dir/start.wav", Embedded.start_wav_ptr(), Embedded.start_wav_length())
@@ -125,8 +157,12 @@ pub fn recommended_pack_for_system() -> str needs { std.sys.Env } {
     if p == "fr" || p == "de" { "fr-de" }
     else if p == "en" || p == "es" || p == "it" || p == "pt" { "en-es-it-pt" }
     else if p == "ru" || p == "uk" { "en-ru-uk" }
-    else if p == "nl" || p == "sv" || p == "no" || p == "da" { "nl-sv-no-da-is-af" }
+    else if p == "nl" || p == "sv" || p == "no" || p == "nb" || p == "da" { "nl-sv-no-da-is-af" }
     else if p == "pl" || p == "cs" || p == "sk" { "pl-cs-sk" }
+    else if p == "tr" || p == "az" { "tr-az" }
+    else if p == "ka" || p == "hy" { "ka-hy" }
+    else if p == "hi" || p == "mr" || p == "ur" { "hi-mr-ur" }
+    else if p == "id" || p == "ms" { "id-ms" }
     else if p == "ar" || p == "ja" || p == "ko" || p == "zh" || p == "vi" || p == "he" || p == "fa" || p == "el" { p }
     else { "en-es-it-pt" }
 }
@@ -152,10 +188,11 @@ pub fn saved_active_pack() -> str needs { std.sys.Env, std.sys.Fs } {
     ""
 }
 
-pub fn set_active_pack_name(pack: str) -> () needs { std.sys.Env, std.sys.Fs } {
+pub fn set_active_pack_name(pack: str) -> bool needs { std.sys.Env, std.sys.Fs } {
     let dir = cache_dir()
-    let _ = try { std.sys.Fs.make_dir_all(dir)? } catch { std.sys.IoError { .. } => () }
-    let _ = try { std.sys.Fs.write(active_pack_file(), std.bytes.of_str(pack))? } catch { std.sys.IoError { .. } => () }
+    let made = try { std.sys.Fs.make_dir_all(dir)?; true } catch { std.sys.IoError { .. } => false }
+    if !made { return false }
+    try { std.sys.Fs.write(active_pack_file(), std.bytes.of_str(pack))?; true } catch { std.sys.IoError { .. } => false }
 }
 
 pub fn pack_file_path(pack: str) -> str needs { std.sys.Env } {
@@ -163,28 +200,35 @@ pub fn pack_file_path(pack: str) -> str needs { std.sys.Env } {
     "$dir/$pack.tzf"
 }
 
+pub fn pack_exists(pack: str) -> bool needs { std.sys.Env, std.sys.Fs } {
+    if !valid_pack_name(pack) { return false }
+    try { std.sys.Fs.exists(pack_file_path(pack))? } catch { std.sys.IoError { .. } => false }
+}
+
 pub fn list_installed_packs_json() -> str needs { std.sys.Env, std.sys.Fs } {
     let dir = models_dir()
-    let active = saved_active_pack()
+    let active = json_string(saved_active_pack())
     let arr = "["
     let entries = try { std.sys.Fs.list(dir)? } catch { std.sys.IoError { .. } => Vec.new() }
     for i in 0..entries.len() {
         let name = entries[i].name
         if name.ends_with(".tzf") {
             let id = name[0..(name.len() - 4)]
-            if arr.len() > 1 { arr.push(",") }
-            arr.push("\"")
-            arr.push(id)
-            arr.push("\"")
+            if valid_pack_name(id) {
+                if arr.len() > 1 { arr.push(",") }
+                arr.push(json_string(id))
+            }
         }
     }
     arr.push("]")
-    "{\"active\":\"$active\",\"installed\":$arr}"
+    "{\"active\":$active,\"installed\":$arr}"
 }
 
 pub fn install_lang_pack(pack: str) -> u8 needs { std.sys.Process, std.sys.Fs, std.sys.Env, std.sys.Stdio } {
+    if !valid_pack_name(pack) { return 1 }
     let dir = models_dir()
-    let _ = try { std.sys.Fs.make_dir_all(dir)? } catch { std.sys.IoError { .. } => () }
+    let made = try { std.sys.Fs.make_dir_all(dir)?; true } catch { std.sys.IoError { .. } => false }
+    if !made { return 1 }
     let dest = pack_file_path(pack)
     let sub = "raw"
     let dom = "githubusercontent.com"
@@ -196,9 +240,9 @@ pub fn install_lang_pack(pack: str) -> u8 needs { std.sys.Process, std.sys.Fs, s
     let out = try { std.sys.Process.run_status(cmd)? } catch { std.sys.IoError { .. } => return 1 }
     match out.status {
         std.sys.Exit.Code(0) => {
-            set_active_pack_name(pack)
+            let activated = set_active_pack_name(pack)
             let _ = try { std.sys.Fs.remove(saved_lang_path())? } catch { std.sys.IoError { .. } => () }
-            0
+            if activated { 0 } else { 1 }
         },
         _ => {
             let _ = try { std.sys.Fs.remove("$dest.tmp")? } catch { std.sys.IoError { .. } => () }
@@ -208,27 +252,29 @@ pub fn install_lang_pack(pack: str) -> u8 needs { std.sys.Process, std.sys.Fs, s
 }
 
 pub fn remove_lang_pack(pack: str) -> u8 needs { std.sys.Fs, std.sys.Env } {
-    let _ = try { std.sys.Fs.remove(pack_file_path(pack))? } catch { std.sys.IoError { .. } => () }
+    if !valid_pack_name(pack) { return 1 }
+    let removed = try { std.sys.Fs.remove(pack_file_path(pack))?; true } catch { std.sys.IoError { .. } => false }
     let dir = models_dir()
     let entries = try { std.sys.Fs.list(dir)? } catch { std.sys.IoError { .. } => Vec.new() }
     let next_active = ""
     for i in 0..entries.len() {
         let name = entries[i].name
         if name.ends_with(".tzf") && next_active.is_empty() {
-            next_active = name[0..(name.len() - 4)]
+            let id = name[0..(name.len() - 4)].clone()
+            if valid_pack_name(id) { next_active = id }
         }
     }
-    set_active_pack_name(next_active)
+    let activated = set_active_pack_name(next_active)
     let _ = try { std.sys.Fs.remove(saved_lang_path())? } catch { std.sys.IoError { .. } => () }
-    0
+    if removed && activated { 0 } else { 1 }
 }
 
 pub fn load_models() -> u64 needs { std.Unsafe, std.mem.Arena, std.sys.Env, std.sys.Fs, std.sys.Stdio, TinyAsr, Embedded } {
     let cache = extract_assets()
     let pack = saved_active_pack()
-    if pack.is_empty() { return 0 }
+    if !valid_pack_name(pack) { return 0 }
     let model_file = pack_file_path(pack)
-    if !(try { std.sys.Fs.exists(model_file)? } catch { std.sys.IoError { .. } => false }) { return 0 }
+    if !pack_exists(pack) { return 0 }
     let err = error_buffer()
     let asr = try { std.ffi.CStr.from_str(model_file)? } catch { std.Malformed { .. } => return 0 }
     let vad = try { std.ffi.CStr.from_str("$cache/silero_vad.onnx")? } catch { std.Malformed { .. } => return 0 }
@@ -274,7 +320,7 @@ pub fn load_saved_lang(models: u64) -> str needs { std.sys.Env, std.sys.Fs, Tiny
     if try { std.sys.Fs.exists(path)? } catch { std.sys.IoError { .. } => false } {
         let raw = try { std.sys.Fs.read_text(path)? } catch { std.sys.IoError { .. } => "", _ => "" }
         let trimmed = raw.trim()
-        if !trimmed.is_empty() { return trimmed }
+        if !trimmed.is_empty() && valid_language(models, trimmed) { return trimmed }
     }
     default_model_language(models)
 }
@@ -293,35 +339,42 @@ pub fn list_langs_json(d: Daemon) -> str needs { TinyAsr } {
             let l = try { TinyAsr.tinyasr_lang(d.models, i).to_str()? } catch { std.Malformed { .. } => "" }
             if !l.is_empty() {
                 if arr.len() > 1 { arr.push(",") }
-                arr.push("\"")
-                arr.push(l)
-                arr.push("\"")
+                arr.push(json_string(l))
             }
         }
     }
     arr.push("]")
-    "{\"current\":\"${d.lang}\",\"available\":$arr}"
+    "{\"current\":${json_string(d.lang)},\"available\":$arr}"
 }
 
-pub fn run_status(program: str, args: [str]) -> () needs { std.sys.Process } {
+pub fn run_status(program: str, args: [str]) -> bool needs { std.sys.Process } {
     let cmd = std.sys.command(program)
     for a in args { std.sys.arg(mut cmd, a) }
-    let _ = try { std.sys.Process.run_status(cmd)? } catch { std.sys.IoError { .. } => std.sys.Output { status: std.sys.Exit.Unknown, stdout: "", stderr: "" } }
+    let out = try { std.sys.Process.run_status(cmd)? } catch { std.sys.IoError { .. } => return false }
+    match out.status {
+        std.sys.Exit.Code(0) => true,
+        _ => false,
+    }
 }
 
-pub fn wl_copy_text(text: str) -> () needs { std.sys.Process } {
+pub fn wl_copy_text(text: str) -> bool needs { std.sys.Process } {
     let cmd = std.sys.command("wl-copy")
-    let child = try { std.sys.spawn_stdin(cmd)? } catch { std.sys.IoError { .. } => return }
-    let _ = try { std.sys.PipeChild.write_all(mut child, std.bytes.of_str(text))? } catch { std.sys.IoError { .. } => () }
-    let _ = try { std.sys.PipeChild.close(move child)? } catch { std.sys.IoError { .. } => std.sys.Output { status: std.sys.Exit.Unknown, stdout: "", stderr: "" } }
+    let child = try { std.sys.spawn_stdin(cmd)? } catch { std.sys.IoError { .. } => return false }
+    let write_ok = try { std.sys.PipeChild.write_all(mut child, std.bytes.of_str(text))?; true } catch { std.sys.IoError { .. } => false }
+    let close_ok = try { std.sys.PipeChild.close(move child)?; true } catch { std.sys.IoError { .. } => false }
+    write_ok && close_ok
 }
 
-pub fn play_sound(name: str) -> () needs { std.sys.Process, std.sys.Env } {
+pub fn play_sound(name: str) -> bool needs { std.sys.Process, std.sys.Env } {
     let cache = cache_dir()
     let cmd = std.sys.command("sh")
     std.sys.arg(mut cmd, "-c")
     std.sys.arg(mut cmd, "paplay \"$cache/$name\" >/dev/null 2>&1 &")
-    let _ = try { std.sys.Process.run_status(cmd)? } catch { std.sys.IoError { .. } => std.sys.Output { status: std.sys.Exit.Unknown, stdout: "", stderr: "" } }
+    let out = try { std.sys.Process.run_status(cmd)? } catch { std.sys.IoError { .. } => return false }
+    match out.status {
+        std.sys.Exit.Code(0) => true,
+        _ => false,
+    }
 }
 
 pub fn sockaddr_un(path: str) -> (SockaddrUn, u32) {
@@ -334,21 +387,20 @@ pub fn sockaddr_un(path: str) -> (SockaddrUn, u32) {
 
 pub fn start_recording(mut d: Daemon) -> str needs { std.sys.Process, std.sys.Env, PulseAudio } {
     if d.models == 0 { play_sound("error.wav"); return "ERR no model" }
-    if d.models == 0 { play_sound("error.wav"); return "ERR no model" }
     if d.capturing { return "ERR already recording" }
-    PulseAudio.audio_start()
+    if PulseAudio.audio_start() == AUDIO_ERR { play_sound("error.wav"); return "ERR audio" }
     d.capturing = true
     run_status("hyprctl", ["eval", "hl.config({ [\"general.col.active_border\"] = \"rgba(ff3b30cc)\", [\"decoration.shadow.enabled\"] = true, [\"decoration.shadow.range\"] = 14, [\"decoration.shadow.render_power\"] = 3, [\"decoration.shadow.color\"] = \"rgba(ff3b3038)\", [\"decoration.shadow.color_inactive\"] = \"rgba(00000000)\", [\"decoration.shadow.offset\"] = \"0 0\" })"])
     play_sound("start.wav")
     "OK recording"
 }
 
-pub fn transcribe(mut d: Daemon) -> str needs { TinyAsr, std.mem.Arena } {
-    if d.models == 0 { return "" }
+pub fn transcribe(mut d: Daemon) -> Option<str> needs { TinyAsr, std.mem.Arena } {
+    if d.models == 0 { return .None }
     let err = error_buffer()
-    let lang = try { std.ffi.CStr.from_bytes(std.bytes.of_str(d.lang))? } catch { std.Malformed { .. } => return "" }
+    let lang = try { std.ffi.CStr.from_bytes(std.bytes.of_str(d.lang))? } catch { std.Malformed { .. } => return .None }
     let file = TinyAsr.tinyasr_file_new(d.models, lang, 0, mut err.slice_mut(0, 512))
-    if file == 0 { return "" }
+    if file == 0 { return .None }
     if d.pcm.len() > 0 { TinyAsr.tinyasr_file_push(file, d.pcm.view_of()) }
     let silence = Vec.with_capacity(4800)
     for _ in 0..4800 { silence.push(0.0) }
@@ -376,25 +428,30 @@ pub fn transcribe(mut d: Daemon) -> str needs { TinyAsr, std.mem.Arena } {
         }
     }
     TinyAsr.tinyasr_file_free(file)
-    text
+    .Some(text)
 }
 
 pub fn stop_recording(mut d: Daemon) -> str needs { std.Unsafe, std.sys.Process, std.sys.Clock, std.sys.Env, PulseAudio, TinyAsr, std.mem.Arena } {
     if !d.capturing { return "ERR not recording" }
     run_status("hyprctl", ["reload"])
     play_sound("stop.wav")
-    std.time.sleep(std.time.millis(150))
     PulseAudio.audio_stop()
     d.capturing = false
-    let ptr = PulseAudio.audio_ptr()
-    let total = PulseAudio.audio_len()
-    d.pcm.clear()
-    for i in 0..total { d.pcm.push(ptr.read_at(i)) }
-    let text = transcribe(mut d)
+    d.pcm = Vec.filled(MAX_REC_SAMPLES, 0.0)
+    let copied = 0
+    let rc = PulseAudio.audio_copy(mut d.pcm.view_of_mut(), mut copied)
+    if rc == AUDIO_ERR { return "ERR audio" }
+    if rc == AUDIO_TOO_LONG { return "ERR recording-too-long" }
+    d.pcm.truncate(copied)
+    let text = match transcribe(mut d) {
+        .None => "ERR transcription",
+        .Some(t) => t,
+    }
+    if text == "ERR transcription" { return text }
     if text.is_empty() { return "OK empty" }
-    wl_copy_text(text)
+    if !wl_copy_text(text) { return "ERR clipboard" }
     std.time.sleep(std.time.millis(30))
-    run_status("sh", ["-c", "if hyprctl activewindow | grep -qiE \"class: (foot|ghostty|kitty|alacritty|wezterm)\"; then wtype -m alt -M ctrl -M shift -k v -m shift -m ctrl; else wtype -m alt -M ctrl -k v -m ctrl; fi"])
+    if !run_status("sh", ["-c", "if hyprctl activewindow | grep -qiE \"class: (foot|ghostty|kitty|alacritty|wezterm)\"; then wtype -m alt -M ctrl -M shift -k v -m shift -m ctrl; else wtype -m alt -M ctrl -k v -m ctrl; fi"]) { return "ERR clipboard" }
     "OK $text"
 }
 
@@ -414,18 +471,18 @@ pub fn handle_line(mut d: Daemon, line: str, move conn: std.os.Fd) -> () needs {
         "stop" => stop_recording(mut d),
         "cancel" => cancel_recording(mut d),
         "ping" => "OK pong",
-        "status" => if d.models == 0 { "{\"status\":\"no-model\",\"lang\":\"\"}" } else if d.capturing { "{\"status\":\"recording\",\"lang\":\"${d.lang}\"}" } else { "{\"status\":\"idle\",\"lang\":\"${d.lang}\"}" },
+        "status" => if d.models == 0 { "{\"status\":\"no-model\",\"lang\":\"\"}" } else if d.capturing { "{\"status\":\"recording\",\"lang\":${json_string(d.lang)}}" } else { "{\"status\":\"idle\",\"lang\":${json_string(d.lang)}}" },
         "packs" => list_installed_packs_json(),
         "langs" => list_langs_json(d),
         "quit" => "OK bye",
         _ => if line.starts_with("set-lang ") {
             let next_lang = line[9..line.len()].trim()
-            if !next_lang.is_empty() {
+            if !valid_language(d.models, next_lang) {
+                "ERR invalid-lang"
+            } else {
                 d.lang = next_lang.clone()
                 save_lang(next_lang)
                 "OK $next_lang"
-            } else {
-                "ERR empty lang"
             }
         } else {
             "ERR unknown command"
@@ -530,13 +587,15 @@ pub fn main() -> u8 needs { std.sys.Host, std.os.Libc } {
     } else if args[0] == "remove-lang" && args.len() >= 2 {
         remove_lang_pack(args[1])
     } else if args[0] == "use-pack" && args.len() >= 2 {
-        set_active_pack_name(args[1])
-        let _ = try { std.sys.Fs.remove(saved_lang_path())? } catch { std.sys.IoError { .. } => () }
-        0
-    } else if args[0] == "remove-lang" && args.len() >= 2 {
-        remove_lang_pack(args[1])
-    } else if args[0] == "use-pack" && args.len() >= 2 {
-        set_active_pack_name(args[1])
+        let pack = args[1]
+        if !pack_exists(pack) {
+            std.sys.Stdio.eprintln("ERR invalid-pack")
+            return 1
+        }
+        if !set_active_pack_name(pack) {
+            std.sys.Stdio.eprintln("ERR invalid-pack")
+            return 1
+        }
         let _ = try { std.sys.Fs.remove(saved_lang_path())? } catch { std.sys.IoError { .. } => () }
         0
     } else if args[0] == "set-lang" && args.len() >= 2 {

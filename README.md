@@ -20,7 +20,7 @@ Written in **Blood** and **C**, it embeds the **TinyASR** neural engine (Telegra
 
 ## Features
 
-- **100% Local & Offline:** Zero cloud requests. Everything runs locally in RAM with near-zero latency.
+- **100% Local Transcription:** Zero cloud requests during recognition. Only optional language pack installation uses the network (GitHub); audio capture and transcription run locally in RAM with near-zero latency.
 - **Native Omarchy Panel (Quickshell):**
   - **Auto-localized UI (8 languages):** Automatically adapts to your OS locale (`en`, `fr`, `de`, `es`, `it`, `pt`, `ru`, `ja`).
   - **Smart Recommended Pack:** Detects your system `LANG` / `LC_ALL` to suggest and install the matching language pack in one click.
@@ -42,13 +42,14 @@ Written in **Blood** and **C**, it embeds the **TinyASR** neural engine (Telegra
   curl -fsSL https://blood-lang.org/install.sh | sh
   export PATH="$HOME/.blood/bin:$PATH"
   ```
-- **Build & Runtime Dependencies:** `clang`, `libpulse`, `wl-clipboard`, `wtype`, `curl`, `gzip` (automatically checked and installed by `./install.sh`).
+- **Build & Runtime Dependencies:** `clang` (required by the Blood build); `libpulse`, `wl-clipboard`, `wtype`, `curl`, `gzip` (automatically checked and installed by `./install.sh`).
 
 ---
 
 ## Quick Installation
 
 ```bash
+git lfs install
 git clone https://github.com/EnsiFlow/blood-whisper.git
 cd blood-whisper
 chmod +x install.sh
@@ -58,13 +59,15 @@ chmod +x install.sh
 *(Replace `EnsiFlow` with your GitHub username if you forked the repository.)*
 
 The `install.sh` script automates the entire setup:
-1. Installs missing system packages (`libpulse`, `wl-clipboard`, `wtype`).
+1. Installs missing system packages (`libpulse`, `wl-clipboard`, `wtype`, `curl`, `gzip`).
 2. Locates the `blood` compiler, links it into `~/.local/bin/blood`, and compiles the standalone binary.
 3. Installs `~/.local/bin/blood-whisper` and deploys the Quickshell plugin to `~/.config/omarchy/plugins/blood.whisper` (and registers it in `~/.config/omarchy/shell.json`).
 4. Configures autostart (`~/.config/hypr/autostart.lua`) and Push-to-Talk keybindings (`~/.config/hypr/bindings.lua`).
 5. Starts the background daemon and restarts the Omarchy shell.
 
 *(On first launch, click the microphone icon in the top bar and select **Recommended** to download the speech pack matching your system locale).*
+
+`models.c` and `sounds.c` use Git LFS: install `git-lfs` and run `git lfs install` before cloning so the checkout contains the embedded assets. Only optional language pack installation downloads files over the network; transcription itself never contacts the cloud.
 
 ---
 
@@ -100,7 +103,7 @@ Every feature is accessible from the Omarchy bar popup, or via CLI commands:
 
 | Command | Description |
 | :--- | :--- |
-| `blood-whisper daemon` | Starts the background daemon (idempotent). |
+| `blood-whisper daemon` | Starts the background daemon. |
 | `blood-whisper start` | Enables the red Hyprland border/glow and starts capturing audio. |
 | `blood-whisper stop` | Restores window styling, drains audio buffer, transcribes, and pastes at cursor. |
 | `blood-whisper cancel` | Cancels recording without transcribing. |
@@ -111,6 +114,7 @@ Every feature is accessible from the Omarchy bar popup, or via CLI commands:
 | `blood-whisper install-auto` | Downloads and activates the official pack matching your system `LANG`. |
 | `blood-whisper install-lang <pack>` | Downloads and activates an official pack from [dkaraush/tinyasr](https://github.com/dkaraush/tinyasr). |
 | `blood-whisper remove-lang <pack>` | Deletes an installed pack and falls back to another installed pack if available. |
+| `blood-whisper use-pack <pack>` | Activates an already installed pack (validates its name and existence, then resets the language). |
 | `blood-whisper quit` | Cleanly shuts down the daemon and frees memory. |
 
 ---
