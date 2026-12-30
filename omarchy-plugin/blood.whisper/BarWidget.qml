@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
+import Quickshell
 import Quickshell.Io
 import qs.Ui
 import qs.Commons
@@ -9,6 +10,7 @@ import qs.Commons as Commons
 BarWidget {
   id: root
   moduleName: "blood.whisper"
+  readonly property string binPath: Quickshell.env("HOME") + "/.local/bin/blood-whisper"
 
   readonly property string sysLang: Qt.locale().name.substring(0, 2).toLowerCase()
   readonly property string recommendedPack: {
@@ -29,7 +31,7 @@ BarWidget {
       "loading":    { en: "Downloading...", fr: "Téléchargement...", de: "Lädt...", es: "Descargando...", it: "Scaricamento...", pt: "Baixando...", ru: "Загрузка...", ja: "ダウンロード中..." },
       "activeLang": { en: "ACTIVE LANGUAGE", fr: "LANGUE ACTIVE", de: "AKTIVE SPRACHE", es: "IDIOMA ACTIVO", it: "LINGUA ATTIVA", pt: "IDIOMA ATIVO", ru: "АКТИВНЫЙ ЯЗЫК", ja: "使用中の言語" },
       "installed":  { en: "INSTALLED PACKS", fr: "PACKS INSTALLÉS", de: "INSTALLIERTE PAKETE", es: "PAQUETES INSTALADOS", it: "PACCHETTI INSTALLATI", pt: "PACOTES INSTALADOS", ru: "УСТАНОВЛЕННЫЕ ПАКЕТЫ", ja: "インストール済み" },
-      "installRec": { en: "Install recommended", fr: "Installer pack recommandé", de: "Empfohlenes Paket", es: "Instalar recomendado", it: "Installa consigliato", pt: "Instalar recomendado", ru: "Установить рекомендованный", ja: "推奨パックをインストール" },
+      "recShort":   { en: "Recommended", fr: "Recommandé", de: "Empfohlen", es: "Recomendado", it: "Consigliato", pt: "Recomendado", ru: "Рекомендуемый", ja: "推奨パック" },
       "dlPack":     { en: "Download a pack (38)", fr: "Télécharger un pack (38)", de: "Paket laden (38)", es: "Descargar paquete (38)", it: "Scarica pacchetto (38)", pt: "Baixar pacote (38)", ru: "Скачать пакет (38)", ja: "パックをダウンロード (38)" },
       "hidePacks":  { en: "Official packs (scroll ↕)", fr: "Packs officiels (défiler ↕)", de: "Offizielle Pakete (↕)", es: "Paquetes oficiales (↕)", it: "Pacchetti ufficiali (↕)", pt: "Pacotes oficiais (↕)", ru: "Официальные пакеты (↕)", ja: "公式パック一覧 (↕)" },
       "startD":     { en: "Start daemon", fr: "Démarrer le démon", de: "Dienst starten", es: "Iniciar servicio", it: "Avvia demone", pt: "Iniciar serviço", ru: "Запустить службу", ja: "デーモンを起動" },
@@ -39,6 +41,94 @@ BarWidget {
     var entry = dict[key]
     if (!entry) return key
     return entry[sysLang] || entry["en"]
+  }
+
+  function fullLangName(code) {
+    var names = {
+      "en": { en: "English", fr: "Anglais", de: "Englisch", es: "Inglés", it: "Inglese", pt: "Inglês", ru: "Английский", ja: "英語" },
+      "fr": { en: "French", fr: "Français", de: "Französisch", es: "Francés", it: "Francese", pt: "Francês", ru: "Французский", ja: "フランス語" },
+      "de": { en: "German", fr: "Allemand", de: "Deutsch", es: "Alemán", it: "Tedesco", pt: "Alemão", ru: "Немецкий", ja: "ドイツ語" },
+      "es": { en: "Spanish", fr: "Espagnol", de: "Spanisch", es: "Español", it: "Spagnolo", pt: "Espanhol", ru: "Испанский", ja: "スペイン語" },
+      "it": { en: "Italian", fr: "Italien", de: "Italienisch", es: "Italiano", it: "Italiano", pt: "Italiano", ru: "Итальянский", ja: "イタリア語" },
+      "pt": { en: "Portuguese", fr: "Portugais", de: "Portugiesisch", es: "Portugués", it: "Portoghese", pt: "Português", ru: "Португальский", ja: "ポルトガル語" },
+      "ru": { en: "Russian", fr: "Russe", de: "Russisch", es: "Ruso", it: "Russo", pt: "Russo", ru: "Русский", ja: "ロシア語" },
+      "uk": { en: "Ukrainian", fr: "Ukrainien", de: "Ukrainisch", es: "Ucraniano", it: "Ucraino", pt: "Ucraniano", ru: "Украинский", ja: "ウクライナ語" },
+      "fa": { en: "Persian", fr: "Persan", de: "Persisch", es: "Persa", it: "Persiano", pt: "Persa", ru: "Персидский", ja: "ペルシア語" },
+      "km": { en: "Khmer", fr: "Khmer", de: "Khmer", es: "Jemer", it: "Khmer", pt: "Khmer", ru: "Кхмерский", ja: "クメール語" },
+      "nl": { en: "Dutch", fr: "Néerlandais", de: "Niederländisch", es: "Neerlandés", it: "Olandese", pt: "Holandês", ru: "Нидерландский", ja: "オランダ語" },
+      "sv": { en: "Swedish", fr: "Suédois", de: "Schwedisch", es: "Sueco", it: "Svedese", pt: "Sueco", ru: "Шведский", ja: "スウェーデン語" },
+      "no": { en: "Norwegian", fr: "Norvégien", de: "Norwegisch", es: "Noruego", it: "Norvegese", pt: "Norueguês", ru: "Норвежский", ja: "ノルウェー語" },
+      "da": { en: "Danish", fr: "Danois", de: "Dänisch", es: "Danés", it: "Danese", pt: "Dinamarquês", ru: "Датский", ja: "デンマーク語" },
+      "is": { en: "Icelandic", fr: "Islandais", de: "Isländisch", es: "Islandés", it: "Islandese", pt: "Islandês", ru: "Исландский", ja: "アイスランド語" },
+      "af": { en: "Afrikaans", fr: "Afrikaans", de: "Afrikaans", es: "Afrikáans", it: "Afrikaans", pt: "Africâner", ru: "Африкаанс", ja: "アフリカーンス語" },
+      "pl": { en: "Polish", fr: "Polonais", de: "Polnisch", es: "Polaco", it: "Polacco", pt: "Polonês", ru: "Польский", ja: "ポーランド語" },
+      "cs": { en: "Czech", fr: "Tchèque", de: "Tschechisch", es: "Checo", it: "Ceco", pt: "Tcheco", ru: "Чешский", ja: "チェコ語" },
+      "sk": { en: "Slovak", fr: "Slovaque", de: "Slowakisch", es: "Eslovaco", it: "Slovacco", pt: "Eslovaco", ru: "Словацкий", ja: "スロバキア語" },
+      "bg": { en: "Bulgarian", fr: "Bulgare", de: "Bulgarisch", es: "Búlgaro", it: "Bulgaro", pt: "Búlgaro", ru: "Болгарский", ja: "ブルガリア語" },
+      "sr": { en: "Serbian", fr: "Serbe", de: "Serbisch", es: "Serbio", it: "Serbo", pt: "Sérvio", ru: "Сербский", ja: "セルビア語" },
+      "hr": { en: "Croatian", fr: "Croate", de: "Kroatisch", es: "Croata", it: "Croato", pt: "Croata", ru: "Хорватский", ja: "クロアチア語" },
+      "bs": { en: "Bosnian", fr: "Bosniaque", de: "Bosnisch", es: "Bosnio", it: "Bosniaco", pt: "Bósnio", ru: "Боснийский", ja: "ボスニア語" },
+      "sl": { en: "Slovenian", fr: "Slovène", de: "Slowenisch", es: "Esloveno", it: "Sloveno", pt: "Esloveno", ru: "Словенский", ja: "スロベニア語" },
+      "mk": { en: "Macedonian", fr: "Macédonien", de: "Mazedonisch", es: "Macedonio", it: "Macedone", pt: "Macedônio", ru: "Македонский", ja: "マケドニア語" },
+      "hu": { en: "Hungarian", fr: "Hongrois", de: "Ungarisch", es: "Húngaro", it: "Ungherese", pt: "Húngaro", ru: "Венгерский", ja: "ハンガリー語" },
+      "fi": { en: "Finnish", fr: "Finnois", de: "Finnisch", es: "Finés", it: "Finlandese", pt: "Finlandês", ru: "Финский", ja: "フィンランド語" },
+      "et": { en: "Estonian", fr: "Estonien", de: "Estnisch", es: "Estonio", it: "Estone", pt: "Estoniano", ru: "Эстонский", ja: "エストニア語" },
+      "lt": { en: "Lithuanian", fr: "Lituanien", de: "Litauisch", es: "Lituano", it: "Lituano", pt: "Lituano", ru: "Литовский", ja: "リトアニア語" },
+      "lv": { en: "Latvian", fr: "Letton", de: "Lettisch", es: "Letón", it: "Lettone", pt: "Letão", ru: "Латышский", ja: "ラトビア語" },
+      "ro": { en: "Romanian", fr: "Roumain", de: "Rumänisch", es: "Rumano", it: "Rumeno", pt: "Romeno", ru: "Румынский", ja: "ルーマニア語" },
+      "sq": { en: "Albanian", fr: "Albanais", de: "Albanisch", es: "Albanés", it: "Albanese", pt: "Albanês", ru: "Албанский", ja: "アルバニア語" },
+      "tr": { en: "Turkish", fr: "Turc", de: "Türkisch", es: "Turco", it: "Turco", pt: "Turco", ru: "Турецкий", ja: "トルコ語" },
+      "az": { en: "Azerbaijani", fr: "Azéri", de: "Aserbaidschanisch", es: "Azerí", it: "Azero", pt: "Azerbaijano", ru: "Азербайджанский", ja: "アゼルバイジャン語" },
+      "ka": { en: "Georgian", fr: "Géorgien", de: "Georgisch", es: "Georgiano", it: "Georgiano", pt: "Georgiano", ru: "Грузинский", ja: "グルジア語" },
+      "hy": { en: "Armenian", fr: "Arménien", de: "Armenisch", es: "Armenio", it: "Armeno", pt: "Armênio", ru: "Армянский", ja: "アルメニア語" },
+      "kk": { en: "Kazakh", fr: "Kazakh", de: "Kasachisch", es: "Kazajo", it: "Kazako", pt: "Cazaque", ru: "Казахский", ja: "カザフ語" },
+      "ky": { en: "Kyrgyz", fr: "Kirghize", de: "Kirgisisch", es: "Kirguís", it: "Kirghiso", pt: "Quirguiz", ru: "Киргизский", ja: "キルギス語" },
+      "tt": { en: "Tatar", fr: "Tatar", de: "Tatarisch", es: "Tártaro", it: "Tataro", pt: "Tártaro", ru: "Татарский", ja: "タタール語" },
+      "ba": { en: "Bashkir", fr: "Bachkir", de: "Baschkirisch", es: "Baskir", it: "Baschiro", pt: "Bashkir", ru: "Башкирский", ja: "バシキール語" },
+      "hi": { en: "Hindi", fr: "Hindi", de: "Hindi", es: "Hindi", it: "Hindi", pt: "Hindi", ru: "Хинди", ja: "ヒンディー語" },
+      "mr": { en: "Marathi", fr: "Marathi", de: "Marathi", es: "Maratí", it: "Marathi", pt: "Marata", ru: "Маратхи", ja: "マラーティー語" },
+      "ur": { en: "Urdu", fr: "Ourdou", de: "Urdu", es: "Urdu", it: "Urdu", pt: "Urdu", ru: "Урду", ja: "ウルドゥー語" },
+      "gu": { en: "Gujarati", fr: "Gujarati", de: "Gujarati", es: "Guyaratí", it: "Gujarati", pt: "Guzerate", ru: "Гуджарати", ja: "グジャラート語" },
+      "bn": { en: "Bengali", fr: "Bengali", de: "Bengalisch", es: "Bengalí", it: "Bengalese", pt: "Bengali", ru: "Бенгальский", ja: "ベンガル語" },
+      "pa": { en: "Punjabi", fr: "Pendjabi", de: "Punjabi", es: "Panyabí", it: "Punjabi", pt: "Punjabi", ru: "Панджаби", ja: "パンジャブ語" },
+      "si": { en: "Sinhala", fr: "Cingalais", de: "Singhalesisch", es: "Cingalés", it: "Singalese", pt: "Cingalês", ru: "Сингальский", ja: "シンハラ語" },
+      "or": { en: "Odia", fr: "Odia", de: "Odia", es: "Odia", it: "Odia", pt: "Oriá", ru: "Ория", ja: "オディア語" },
+      "as": { en: "Assamese", fr: "Assamais", de: "Assamesisch", es: "Asamés", it: "Assamese", pt: "Assamês", ru: "Ассамский", ja: "アッサム語" },
+      "ta": { en: "Tamil", fr: "Tamoul", de: "Tamil", es: "Tamil", it: "Tamil", pt: "Tâmil", ru: "Тамильский", ja: "タミル語" },
+      "te": { en: "Telugu", fr: "Télougou", de: "Telugu", es: "Telugu", it: "Telugu", pt: "Telugu", ru: "Телугу", ja: "テルグ語" },
+      "kn": { en: "Kannada", fr: "Kannada", de: "Kannada", es: "Canarés", it: "Kannada", pt: "Canarim", ru: "Каннада", ja: "カンナダ語" },
+      "ml": { en: "Malayalam", fr: "Malayalam", de: "Malayalam", es: "Malayalam", it: "Malayalam", pt: "Malaiala", ru: "Малаялам", ja: "マラヤーラム語" },
+      "id": { en: "Indonesian", fr: "Indonésien", de: "Indonesisch", es: "Indonesio", it: "Indonesiano", pt: "Indonésio", ru: "Индонезийский", ja: "インドネシア語" },
+      "ms": { en: "Malay", fr: "Malais", de: "Malaiisch", es: "Malayo", it: "Malese", pt: "Malaio", ru: "Малайский", ja: "マレー語" },
+      "th": { en: "Thai", fr: "Thaï", de: "Thailändisch", es: "Tailandés", it: "Thailandese", pt: "Tailandês", ru: "Тайский", ja: "タイ語" },
+      "lo": { en: "Lao", fr: "Lao", de: "Laotisch", es: "Lao", it: "Lao", pt: "Laosiano", ru: "Лаосский", ja: "ラーオ語" },
+      "ar": { en: "Arabic", fr: "Arabe", de: "Arabisch", es: "Árabe", it: "Arabo", pt: "Árabe", ru: "Арабский", ja: "アラビア語" },
+      "he": { en: "Hebrew", fr: "Hébreu", de: "Hebräisch", es: "Hebreo", it: "Ebraico", pt: "Hebraico", ru: "Иврит", ja: "ヘブライ語" },
+      "el": { en: "Greek", fr: "Grec", de: "Griechisch", es: "Griego", it: "Greco", pt: "Grego", ru: "Греческий", ja: "ギリシャ語" },
+      "be": { en: "Belarusian", fr: "Biélorusse", de: "Weißrussisch", es: "Bielorruso", it: "Bielorusso", pt: "Bielorrusso", ru: "Белорусский", ja: "ベラルーシ語" },
+      "ja": { en: "Japanese", fr: "Japonais", de: "Japanisch", es: "Japonés", it: "Giapponese", pt: "Japonês", ru: "Японский", ja: "日本語" },
+      "ko": { en: "Korean", fr: "Coréen", de: "Koreanisch", es: "Coreano", it: "Coreano", pt: "Coreano", ru: "Корейский", ja: "韓国語" },
+      "zh": { en: "Mandarin Chinese", fr: "Chinois Mandarin", de: "Mandarin-Chinesisch", es: "Chino mandarín", it: "Cinese mandarino", pt: "Chinês mandarim", ru: "Китайский", ja: "中国語" },
+      "yue": { en: "Cantonese", fr: "Cantonais", de: "Kantonesisch", es: "Cantonés", it: "Cantonese", pt: "Cantonês", ru: "Кантонский", ja: "広東語" },
+      "vi": { en: "Vietnamese", fr: "Vietnamien", de: "Vietnamesisch", es: "Vietnamita", it: "Vietnamita", pt: "Vietnamita", ru: "Вьетнамский", ja: "ベトナム語" },
+      "uz": { en: "Uzbek", fr: "Ouzbek", de: "Usbekisch", es: "Uzbeko", it: "Uzbeko", pt: "Uzbeque", ru: "Узбекский", ja: "ウズベク語" },
+      "tk": { en: "Turkmen", fr: "Turkmène", de: "Turkmenisch", es: "Turcomano", it: "Turcomanno", pt: "Turcomeno", ru: "Туркменский", ja: "トルクメン語" },
+      "tg": { en: "Tajik", fr: "Tadjik", de: "Tadschikisch", es: "Tayiko", it: "Tagiko", pt: "Tajique", ru: "Таджикский", ja: "タジク語" },
+      "mn": { en: "Mongolian", fr: "Mongol", de: "Mongolisch", es: "Mongol", it: "Mongolo", pt: "Mongol", ru: "Монгольский", ja: "モンゴル語" },
+      "my": { en: "Burmese", fr: "Birman", de: "Birmanisch", es: "Birmano", it: "Birmano", pt: "Birmanês", ru: "Бирманский", ja: "ビルマ語" },
+      "am": { en: "Amharic", fr: "Amharique", de: "Amharisch", es: "Amárico", it: "Amarico", pt: "Amárico", ru: "Амхарский", ja: "アムハラ語" },
+      "ku": { en: "Kurdish", fr: "Kurde", de: "Kurdisch", es: "Curdo", it: "Curdo", pt: "Curdo", ru: "Курдский", ja: "クルド語" }
+    }
+    var item = names[code]
+    if (!item) return code.toUpperCase()
+    return item[sysLang] || item["en"]
+  }
+
+  function packTooltip(packId) {
+    var parts = packId.split("-")
+    var out = new Array()
+    for (var i = 0; i < parts.length; i++) out.push(fullLangName(parts[i]))
+    return out.join(", ")
   }
 
   property string whisperState: "offline"
@@ -53,44 +143,13 @@ BarWidget {
   readonly property bool isRecording: whisperState === "recording"
 
   readonly property var allOfficialPacks: [
-    { id: "en-es-it-pt", label: "EN / ES / IT / PT" },
-    { id: "fr-de", label: "FR / DE" },
-    { id: "en-ru-uk", label: "EN / RU / UK" },
-    { id: "en-fa", label: "EN / FA" },
-    { id: "en-km", label: "EN / KM" },
-    { id: "nl-sv-no-da-is-af", label: "NL / SV / NO / DA / IS / AF" },
-    { id: "pl-cs-sk", label: "PL / CS / SK" },
-    { id: "bg-sr-hr-bs-sl-mk", label: "BG / SR / HR / BS / SL / MK" },
-    { id: "hu-fi-et", label: "HU / FI / ET" },
-    { id: "lt-lv", label: "LT / LV" },
-    { id: "ro-sq", label: "RO / SQ" },
-    { id: "tr-az", label: "TR / AZ" },
-    { id: "ka-hy", label: "KA / HY" },
-    { id: "kk-ky", label: "KK / KY" },
-    { id: "tt-ba", label: "TT / BA" },
-    { id: "hi-mr-ur", label: "HI / MR / UR" },
-    { id: "gu-bn-pa-si-or-as", label: "GU / BN / PA / SI / OR / AS" },
-    { id: "ta-te-kn-ml", label: "TA / TE / KN / ML" },
-    { id: "id-ms", label: "ID / MS" },
-    { id: "th-lo", label: "TH / LO" },
-    { id: "ar", label: "Arabic (AR)" },
-    { id: "he", label: "Hebrew (HE)" },
-    { id: "fa", label: "Persian (FA)" },
-    { id: "el", label: "Greek (EL)" },
-    { id: "be", label: "Belarusian (BE)" },
-    { id: "ja", label: "Japanese (JA)" },
-    { id: "ko", label: "Korean (KO)" },
-    { id: "zh", label: "Chinese (ZH)" },
-    { id: "yue", label: "Cantonese (YUE)" },
-    { id: "vi", label: "Vietnamese (VI)" },
-    { id: "uz", label: "Uzbek (UZ)" },
-    { id: "tk", label: "Turkmen (TK)" },
-    { id: "tg", label: "Tajik (TG)" },
-    { id: "mn", label: "Mongolian (MN)" },
-    { id: "my", label: "Burmese (MY)" },
-    { id: "am", label: "Amharic (AM)" },
-    { id: "bn", label: "Bengali (BN)" },
-    { id: "ku", label: "Kurdish (KU)" }
+    "en-es-it-pt", "fr-de", "en-ru-uk", "en-fa", "en-km",
+    "nl-sv-no-da-is-af", "pl-cs-sk", "bg-sr-hr-bs-sl-mk",
+    "hu-fi-et", "lt-lv", "ro-sq", "tr-az", "ka-hy",
+    "kk-ky", "tt-ba", "hi-mr-ur", "gu-bn-pa-si-or-as",
+    "ta-te-kn-ml", "id-ms", "th-lo", "ar", "he", "fa",
+    "el", "be", "ja", "ko", "zh", "yue", "vi", "uz",
+    "tk", "tg", "mn", "my", "am", "bn", "ku"
   ]
 
   implicitWidth: button.implicitWidth
@@ -115,29 +174,29 @@ BarWidget {
     if (installingPack) return
     installingPack = true
     activePackName = packId
-    var bin = "/home/ensy/.local/bin/blood-whisper"
+    var bin = root.binPath
     var restart = "hyprctl dispatch \"hl.dsp.exec_cmd('" + bin + " daemon')\""
     packProc.command = ["sh", "-c", bin + " " + actionCmd + " " + packId + " && " + bin + " quit ; sleep 0.3 && " + restart]
     packProc.running = true
   }
 
   function langLabel(code) {
-    var map = {
-      "fr": "Français (fr)", "de": "Deutsch (de)", "en": "English (en)",
-      "es": "Español (es)", "it": "Italiano (it)", "pt": "Português (pt)",
-      "ru": "Русский (ru)", "uk": "Українська (uk)", "nl": "Nederlands (nl)",
-      "sv": "Svenska (sv)", "no": "Norsk (no)", "da": "Dansk (da)",
-      "pl": "Polski (pl)", "cs": "Čeština (cs)", "sk": "Slovenčina (sk)",
-      "ar": "العربية (ar)", "he": "עברית (he)", "fa": "فارسی (fa)",
-      "el": "Ελληνικά (el)", "ja": "日本語 (ja)", "ko": "한국어 (ko)",
-      "zh": "中文 (zh)", "vi": "Tiếng Việt (vi)", "tr": "Türkçe (tr)"
+    var nativeNames = {
+      "fr": "Français", "de": "Deutsch", "en": "English",
+      "es": "Español", "it": "Italiano", "pt": "Português",
+      "ru": "Русский", "uk": "Українська", "nl": "Nederlands",
+      "sv": "Svenska", "no": "Norsk", "da": "Dansk",
+      "pl": "Polski", "cs": "Čeština", "sk": "Slovenčina",
+      "ar": "العربية", "he": "עברית", "fa": "فارسی",
+      "el": "Ελληνικά", "ja": "日本語", "ko": "한국어",
+      "zh": "中文", "vi": "Tiếng Việt", "tr": "Türkçe"
     }
-    return map[code] || code.toUpperCase()
+    return (nativeNames[code] || fullLangName(code)) + " (" + code + ")"
   }
 
   Process {
     id: statusProc
-    command: ["/home/ensy/.local/bin/blood-whisper", "status"]
+    command: [root.binPath, "status"]
     running: true
     stdout: StdioCollector {
       onStreamFinished: {
@@ -153,7 +212,7 @@ BarWidget {
 
   Process {
     id: langsProc
-    command: ["/home/ensy/.local/bin/blood-whisper", "langs"]
+    command: [root.binPath, "langs"]
     stdout: StdioCollector {
       onStreamFinished: {
         try {
@@ -167,7 +226,7 @@ BarWidget {
 
   Process {
     id: packsListProc
-    command: ["/home/ensy/.local/bin/blood-whisper", "packs"]
+    command: [root.binPath, "packs"]
     stdout: StdioCollector {
       onStreamFinished: {
         try {
@@ -220,8 +279,8 @@ BarWidget {
               : "Blood Whisper : " + root.t("stopped")))
     onPressed: function(b) {
       if (b === Qt.RightButton && root.bar) {
-        if (root.isRecording) root.bar.run("/home/ensy/.local/bin/blood-whisper stop")
-        else if (root.whisperState === "idle") root.bar.run("/home/ensy/.local/bin/blood-whisper start")
+        if (root.isRecording) root.bar.run(root.binPath + " stop")
+        else if (root.whisperState === "idle") root.bar.run(root.binPath + " start")
       } else {
         root.toggle()
       }
@@ -275,7 +334,7 @@ BarWidget {
           checked: modelData === root.currentLang
           onTriggered: {
             if (root.bar) {
-              root.bar.run("/home/ensy/.local/bin/blood-whisper set-lang " + modelData)
+              root.bar.run(root.binPath + " set-lang " + modelData)
               root.currentLang = modelData
             }
           }
@@ -296,6 +355,7 @@ BarWidget {
             text: modelData.toUpperCase()
             checked: modelData === root.activePack
             onTriggered: root.runPackAction("use-pack", modelData)
+            PanelToolTip { visible: parent.hovered; text: root.packTooltip(modelData) }
           }
           PopupMenuRow {
             Layout.preferredWidth: 34
@@ -310,8 +370,9 @@ BarWidget {
       PopupMenuRow {
         visible: root.installedPacks.indexOf(root.recommendedPack) === -1
         Layout.fillWidth: true
-        text: "\uf019  " + root.t("installRec") + " (" + root.recommendedPack.toUpperCase() + ")"
+        text: "\uf019  " + root.t("recShort") + ": " + root.recommendedPack.toUpperCase()
         onTriggered: root.runPackAction("install-lang", root.recommendedPack)
+        PanelToolTip { visible: parent.hovered; text: root.packTooltip(root.recommendedPack) }
       }
 
       PopupMenuRow {
@@ -335,10 +396,11 @@ BarWidget {
         }
         model: root.allOfficialPacks
         delegate: PopupMenuRow {
-          required property var modelData
+          required property string modelData
           width: packList.width - 8
-          text: (root.installingPack && root.activePackName === modelData.id ? "\uf110  " : "\uf019  ") + modelData.label
-          onTriggered: root.runPackAction("install-lang", modelData.id)
+          text: (root.installingPack && root.activePackName === modelData ? "\uf110  " : "\uf019  ") + modelData.split("-").join(" / ").toUpperCase()
+          onTriggered: root.runPackAction("install-lang", modelData)
+          PanelToolTip { visible: parent.hovered; text: root.packTooltip(modelData) }
         }
       }
 
@@ -350,7 +412,7 @@ BarWidget {
         text: root.whisperState === "offline" ? ("\uf04b  " + root.t("startD")) : (root.whisperState === "recording" ? ("\uf04d  " + root.t("stopRec")) : ("\uf130  " + root.t("dictate")))
         onTriggered: {
           if (!root.bar) return
-          var bin = "/home/ensy/.local/bin/blood-whisper"
+          var bin = root.binPath
           if (root.whisperState === "offline") root.bar.run("hyprctl dispatch \"hl.dsp.exec_cmd('" + bin + " daemon')\"")
           else if (root.whisperState === "recording") root.bar.run(bin + " stop")
           else root.bar.run(bin + " start")
