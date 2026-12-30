@@ -127,6 +127,7 @@ BarWidget {
   property string whisperState: "offline"
   property string currentLang: ""
   property real audioLevel: 0.0
+  property string partialText: ""
   property var availableLangs: []
   property var installedPacks: []
   property string activePack: ""
@@ -225,6 +226,7 @@ BarWidget {
           if (obj.status) root.whisperState = obj.status
           root.currentLang = obj.lang || ""
           root.audioLevel = (typeof obj.level === "number") ? Math.max(0, Math.min(1, obj.level)) : 0
+          root.partialText = obj.partial || ""
         } catch (e) { root.whisperState = "offline" }
       }
     }
@@ -504,7 +506,10 @@ BarWidget {
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
     anchors.bottom: true
     margins.bottom: 24
-    implicitWidth: 156
+    implicitWidth: (root.isRecording && root.partialText) ? 420 : 156
+    Behavior on implicitWidth {
+      NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
+    }
     implicitHeight: 34
 
     Rectangle {
@@ -529,12 +534,15 @@ BarWidget {
           anchors.fill: parent
           hoverEnabled: true
           cursorShape: Qt.PointingHandCursor
-          onClicked: { if (root.bar) { root.bar.run(root.binPath + " cancel"); root.audioLevel = 0 } }
+            onClicked: { if (root.bar) { root.bar.run(root.binPath + " cancel"); root.audioLevel = 0; root.partialText = "" } }
         }
       }
 
       Row {
-        anchors.centerIn: parent
+        id: waveRow
+        anchors.verticalCenter: parent.verticalCenter
+        x: root.partialText !== "" ? 36 : (parent.width - width) / 2
+        Behavior on x { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
         spacing: 2.5
 
         Repeater {
@@ -555,6 +563,20 @@ BarWidget {
         }
       }
 
+      Text {
+        visible: root.partialText !== ""
+        anchors.left: waveRow.right
+        anchors.leftMargin: 8
+        anchors.right: parent.right
+        anchors.rightMargin: 36
+        anchors.verticalCenter: parent.verticalCenter
+        textFormat: Text.PlainText
+        text: root.partialText
+        elide: Text.ElideLeft
+        color: "#eaffffff"
+        font.pixelSize: 12
+      }
+
       Rectangle {
         anchors.right: parent.right
         anchors.rightMargin: 5
@@ -569,7 +591,7 @@ BarWidget {
           anchors.fill: parent
           hoverEnabled: true
           cursorShape: Qt.PointingHandCursor
-          onClicked: { if (root.bar) { root.bar.run(root.binPath + " stop"); root.audioLevel = 0 } }
+            onClicked: { if (root.bar) { root.bar.run(root.binPath + " stop"); root.audioLevel = 0; root.partialText = "" } }
         }
       }
     }

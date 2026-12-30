@@ -25,6 +25,7 @@ extern service PulseAudio {
     fn audio_ptr() -> std.ffi.Ptr<f32> = "blood_whisper_audio_ptr";
     fn audio_len() -> u64 = "blood_whisper_audio_len";
     fn audio_level() -> f32 = "blood_whisper_audio_level";
+    fn audio_drain_new(mut pcm: [f32], mut len: u64) -> i32 = "blood_whisper_audio_drain_new";
     fn audio_shutdown() = "blood_whisper_audio_shutdown";
 }
 
@@ -54,6 +55,10 @@ extern service TinyAsr {
     fn tinyasr_file_finish(file: u64) = "tinyasr_file_finish";
     fn tinyasr_file_next(file: u64) -> Option<str> = "tinyasr_file_next";
     fn tinyasr_file_free(file: u64) = "tinyasr_file_free";
+    fn tinyasr_session_new(models: u64, lang: std.ffi.CStr, mut err: [u8]) -> u64 = "blood_whisper_stream_new";
+    fn tinyasr_session_push(session: u64, pcm: [f32]) -> Option<str> = "blood_whisper_stream_push";
+    fn tinyasr_session_finish(session: u64) -> Option<str> = "blood_whisper_stream_finish";
+    fn tinyasr_session_free(session: u64) = "blood_whisper_stream_free";
 }
 
 pub struct Daemon {
@@ -62,6 +67,10 @@ pub struct Daemon {
     capturing: bool,
     lang: str,
     pcm: Vec<f32>,
+    stream: u64,
+    committed_text: str,
+    open_text: str,
+    partial_text: str,
 }
 
 pub fn runtime_dir() -> str needs { std.sys.Env } {
@@ -408,6 +417,10 @@ pub fn try_reload_daemon() -> () needs { std.os.Libc, std.sys.Net, std.sys.Env, 
 }
 
 pub fn reload_models(mut d: Daemon) -> str needs { std.Unsafe, std.mem.Arena, std.sys.Env, std.sys.Fs, std.sys.Stdio, Embedded, TinyAsr } {
+    if d.stream != 0 { TinyAsr.tinyasr_session_free(d.stream); d.stream = 0 }
+    d.committed_text = ""
+    d.open_text = ""
+    d.partial_text = ""
     if d.models != 0 { TinyAsr.tinyasr_free(d.models) }
     d.models = load_models()
     load_paragraphs(d.models)
@@ -416,10 +429,103 @@ pub fn reload_models(mut d: Daemon) -> str needs { std.Unsafe, std.mem.Arena, st
     if d.models != 0 { "OK reloaded" } else { "ERR reload" }
 }
 
-pub fn start_recording(mut d: Daemon) -> str needs { std.sys.Process, std.sys.Env, PulseAudio } {
+pub fn words_text(arr: std.json.Cursor) -> str {
+    let text = ""
+    let at: u64 = 0
+    loop {
+        let elem = try { arr.index(at)? } catch { std.json.Bad { .. } => break }
+        let word = try { elem.field("text")?.as_str()? } catch { std.json.Bad { .. } => "" }
+        if !word.is_empty() {
+            if !text.is_empty() { text.push(" ") }
+            text.push(word)
+        }
+        at += 1
+    }
+    text
+}
+
+pub fn apply_stream_events(mut d: Daemon, json: str) -> () {
+    let cursor = std.json.Cursor.new(std.bytes.of_str(json))
+    let at: u64 = 0
+    loop {
+        let elem = try { cursor.index(at)? } catch { std.json.Bad { .. } => break }
+        let kind = try { elem.field("type")?.as_str()? } catch { std.json.Bad { .. } => "" }
+        match kind {
+            "commit" => {
+                let words = try { elem.field("words")? } catch { std.json.Bad { .. } => break }
+                let text = words_text(words)
+                if !text.is_empty() {
+                    if !d.committed_text.is_empty() { d.committed_text.push(" ") }
+                    d.committed_text.push(text)
+                }
+                d.open_text = ""
+            },
+            "partial" => {
+                let open = try { elem.field("open")? } catch { std.json.Bad { .. } => break }
+                d.open_text = words_text(open)
+            },
+            "replace" => {
+                let words = try { elem.field("words")? } catch { std.json.Bad { .. } => break }
+                d.committed_text = words_text(words)
+                d.open_text = ""
+            },
+            _ => (),
+        }
+        d.partial_text = if d.open_text.is_empty() { d.committed_text.clone() } else if d.committed_text.is_empty() { d.open_text.clone() } else { "${d.committed_text.clone()} ${d.open_text.clone()}" }
+        at += 1
+    }
+}
+
+pub fn new_stream(models: u64, lang: str) -> u64 needs { TinyAsr, std.mem.Arena } {
+    if models == 0 { return 0 }
+    let err = error_buffer()
+    let lang_cstr = try { std.ffi.CStr.from_bytes(std.bytes.of_str(lang))? } catch { std.Malformed { .. } => return 0 }
+    TinyAsr.tinyasr_session_new(models, lang_cstr, mut err.slice_mut(0, 512))
+}
+
+pub fn drop_stream(mut d: Daemon) needs { TinyAsr } {
+    if d.stream != 0 { TinyAsr.tinyasr_session_free(d.stream); d.stream = 0 }
+    d.committed_text = ""
+    d.open_text = ""
+    d.partial_text = ""
+}
+
+pub fn do_tick(mut d: Daemon) -> () needs { PulseAudio, TinyAsr, std.mem.Arena } {
+    if !d.capturing || d.stream == 0 { return }
+    let chunk = Vec.filled(4096, 0.0)
+    let count = 0
+    let _ = PulseAudio.audio_drain_new(mut chunk.view_of_mut(), mut count)
+    if count == 0 { return }
+    chunk.truncate(count)
+    match TinyAsr.tinyasr_session_push(d.stream, chunk.view_of()) {
+        .Some(events) => apply_stream_events(mut d, events),
+        .None => (),
+    }
+}
+
+pub fn finish_stream(mut d: Daemon) -> Option<str> needs { TinyAsr, std.mem.Arena } {
+    if d.stream == 0 { return .None }
+    let ok = match TinyAsr.tinyasr_session_finish(d.stream) {
+        .Some(events) => { apply_stream_events(mut d, events); true },
+        .None => false,
+    }
+    TinyAsr.tinyasr_session_free(d.stream)
+    d.stream = 0
+    let text = d.committed_text.clone()
+    d.committed_text = ""
+    d.open_text = ""
+    d.partial_text = ""
+    if ok { .Some(text) } else { .None }
+}
+
+pub fn start_recording(mut d: Daemon) -> str needs { std.sys.Process, std.sys.Env, PulseAudio, TinyAsr, std.mem.Arena } {
     if d.models == 0 { play_sound("error.wav"); return "ERR no model" }
     if d.capturing { return "ERR already recording" }
     if PulseAudio.audio_start() == AUDIO_ERR { play_sound("error.wav"); return "ERR audio" }
+    d.stream = new_stream(d.models, d.lang)
+    d.committed_text = ""
+    d.open_text = ""
+    d.partial_text = ""
     d.capturing = true
     run_status("hyprctl", ["eval", "hl.config({ [\"general.col.active_border\"] = \"rgba(ff3b30cc)\", [\"decoration.shadow.enabled\"] = true, [\"decoration.shadow.range\"] = 14, [\"decoration.shadow.render_power\"] = 3, [\"decoration.shadow.color\"] = \"rgba(ff3b3038)\", [\"decoration.shadow.color_inactive\"] = \"rgba(00000000)\", [\"decoration.shadow.offset\"] = \"0 0\" })"])
     play_sound("start.wav")
@@ -474,9 +580,12 @@ pub fn stop_recording(mut d: Daemon) -> str needs { std.Unsafe, std.sys.Process,
     if rc == AUDIO_ERR { return "ERR audio" }
     if rc == AUDIO_TOO_LONG { return "ERR recording-too-long" }
     d.pcm.truncate(copied)
-    let text = match transcribe(mut d) {
-        .None => "ERR transcription",
-        .Some(t) => t,
+    let text = match finish_stream(mut d) {
+        .Some(t) if !t.is_empty() => t,
+        _ => match transcribe(mut d) {
+            .None => "ERR transcription",
+            .Some(t) => t,
+        },
     }
     if text == "ERR transcription" { return text }
     if text.is_empty() { return "OK empty" }
@@ -486,10 +595,11 @@ pub fn stop_recording(mut d: Daemon) -> str needs { std.Unsafe, std.sys.Process,
     "OK $text"
 }
 
-pub fn cancel_recording(mut d: Daemon) -> str needs { std.sys.Process, std.sys.Env, PulseAudio } {
+pub fn cancel_recording(mut d: Daemon) -> str needs { std.sys.Process, std.sys.Env, PulseAudio, TinyAsr } {
     if !d.capturing { return "ERR not recording" }
     run_status("hyprctl", ["reload"])
     PulseAudio.audio_stop()
+    drop_stream(mut d)
     d.capturing = false
     d.pcm.clear()
     play_sound("cancel.wav")
@@ -503,14 +613,16 @@ pub fn format_level(v: f32) -> str {
 }
 
 pub fn handle_line(mut d: Daemon, line: str, move conn: std.os.Fd) -> () needs { std.Unsafe, std.sys.Net, std.sys.Clock, std.sys.Process, std.sys.Fs, std.sys.Env, std.sys.Stdio, Embedded, PulseAudio, TinyAsr, std.mem.Arena } {
+    if line == "status" && d.capturing { do_tick(mut d) }
     let level_str = if d.capturing { format_level(PulseAudio.audio_level()) } else { "0.00" }
     let reply = match line {
         "start" => start_recording(mut d),
         "stop" => stop_recording(mut d),
         "toggle" => if d.capturing { stop_recording(mut d) } else { start_recording(mut d) },
         "cancel" => cancel_recording(mut d),
+        "tick" => { do_tick(mut d); "OK tick" },
         "ping" => "OK pong",
-        "status" => if d.models == 0 { "{\"status\":\"no-model\",\"lang\":\"\",\"level\":$level_str}" } else if d.capturing { "{\"status\":\"recording\",\"lang\":${json_string(d.lang)},\"level\":$level_str}" } else { "{\"status\":\"idle\",\"lang\":${json_string(d.lang)},\"level\":$level_str}" },
+        "status" => if d.models == 0 { "{\"status\":\"no-model\",\"lang\":\"\",\"level\":$level_str,\"partial\":${json_string(d.partial_text)}}" } else if d.capturing { "{\"status\":\"recording\",\"lang\":${json_string(d.lang)},\"level\":$level_str,\"partial\":${json_string(d.partial_text)}}" } else { "{\"status\":\"idle\",\"lang\":${json_string(d.lang)},\"level\":$level_str,\"partial\":${json_string(d.partial_text)}}" },
         "packs" => list_installed_packs_json(),
         "langs" => list_langs_json(d),
         "quit" => "OK bye",
@@ -569,7 +681,7 @@ pub fn serve() -> u8 needs { std.Unsafe, std.sys.Host, std.os.Libc, std.sys.Proc
     let poller = try { std.sys.Poll.open()? } catch { std.sys.IoError { .. } => { PulseAudio.audio_shutdown(); return 1 } }
     let _ = try { std.sys.Poll.register(mut poller, listener_raw, std.sys.Token { raw: 1 }, std.sys.Interest.of(.Readable))? } catch { std.sys.IoError { .. } => { PulseAudio.audio_shutdown(); return 1 } }
     let initial_lang = load_saved_lang(models)
-    let d = Daemon { models: models, listener: listener_raw, capturing: false, lang: initial_lang, pcm: Vec.new() }
+    let d = Daemon { models: models, listener: listener_raw, capturing: false, lang: initial_lang, pcm: Vec.new(), stream: 0, committed_text: "", open_text: "", partial_text: "" }
     let ready = Vec.with_capacity(64)
     let done = false
     loop {
