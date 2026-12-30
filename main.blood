@@ -2,6 +2,8 @@ namespace blood_whisper
 
 pub const ACTIVE_BORDER_RED: str = "rgba(ff3b30cc)"
 pub const MAX_REC_SAMPLES: u64 = 16000 * 120
+pub const TICK_BUF_SAMPLES: u64 = 4096
+pub const MAX_DRAIN_ITERS: u64 = (MAX_REC_SAMPLES / TICK_BUF_SAMPLES) + 1
 pub const AUDIO_ERR: i32 = 1
 pub const AUDIO_TOO_LONG: i32 = 2
 
@@ -15,6 +17,7 @@ extern service UnixSys {
     fn bind(fd: i32, addr: SockaddrUn, len: u32) -> i32 fails { std.os.Errno } = "bind";
     fn connect(fd: i32, addr: SockaddrUn, len: u32) -> i32 fails { std.os.Errno } = "connect";
     fn accept(fd: i32, mut addr: SockaddrUn, mut len: std.os.SockLen) -> i32 fails { std.os.Errno } = "accept";
+    fn close(fd: i32) -> i32 = "close";
 }
 
 extern service PulseAudio {
@@ -42,6 +45,7 @@ extern service Embedded {
     fn cancel_wav_length() -> u64 = "blood_whisper_cancel_wav_length";
     fn error_wav_ptr() -> std.ffi.Ptr<u8> = "blood_whisper_error_wav_ptr";
     fn error_wav_length() -> u64 = "blood_whisper_error_wav_length";
+    fn write_file(path: std.ffi.CStr, data: std.ffi.Ptr<u8>, length: u64) -> i32 = "blood_whisper_write_file";
 }
 
 extern service TinyAsr {
@@ -67,10 +71,18 @@ pub struct Daemon {
     capturing: bool,
     lang: str,
     pcm: Vec<f32>,
+    tick_buf: Vec<f32>,
     stream: u64,
     committed_text: str,
     open_text: str,
     partial_text: str,
+}
+
+pub fn close_fd(move fd: std.os.Fd) -> () needs { UnixSys } {
+    let raw = std.os.into_raw(move fd)
+    if raw >= 0 {
+        let _ = UnixSys.close(raw)
+    }
 }
 
 pub fn runtime_dir() -> str needs { std.sys.Env } {
@@ -94,11 +106,8 @@ pub fn json_string(s: str) -> str {
 pub fn valid_pack_name(pack: str) -> bool {
     if pack.is_empty() { return false }
     let bytes = std.bytes.of_str(pack)
-    let prev_dot = false
     for i in 0..bytes.len() {
         let c = bytes.byte(i)
-        if c == 0x2f || (prev_dot && c == 0x2e) { return false }
-        prev_dot = c == 0x2e
         if !std.text.is_ascii_alnum(c) && c != 0x2d { return false }
     }
     true
@@ -128,17 +137,16 @@ pub fn cache_dir() -> str needs { std.sys.Env } {
     }
 }
 
-pub fn write_embedded(path: str, data: std.ffi.Ptr<u8>, length: u64) -> () needs { std.Unsafe, std.sys.Fs } {
+pub fn write_embedded(path: str, data: std.ffi.Ptr<u8>, length: u64) -> () needs { std.Unsafe, std.mem.Arena, std.sys.Fs, Embedded } {
     if try { std.sys.Fs.exists(path)? } catch { std.sys.IoError { .. } => false } {
         let stat = try { std.sys.Fs.stat(path)? } catch { std.sys.IoError { .. } => return }
         if stat.len == length { return }
     }
-    let bytes = Vec.with_capacity(length)
-    for i in 0..length { bytes.push(data.read_at(i)) }
-    let _ = try { std.sys.Fs.write(path, bytes)? } catch { std.sys.IoError { .. } => () }
+    let path_cstr = try { std.ffi.CStr.from_str(path)? } catch { std.Malformed { .. } => return }
+    let _ = Embedded.write_file(path_cstr, data, length)
 }
 
-pub fn extract_assets() -> str needs { std.Unsafe, std.sys.Env, std.sys.Fs, Embedded } {
+pub fn extract_assets() -> str needs { std.Unsafe, std.mem.Arena, std.sys.Env, std.sys.Fs, Embedded } {
     let dir = cache_dir()
     let _ = try { std.sys.Fs.make_dir_all(dir)? } catch { std.sys.IoError { .. } => () }
     write_embedded("$dir/tinypar.tpar", Embedded.tinypar_tpar_ptr(), Embedded.tinypar_tpar_length())
@@ -276,9 +284,12 @@ pub fn remove_lang_pack(pack: str) -> u8 needs { std.sys.Fs, std.sys.Env, std.os
     let next_active = ""
     for i in 0..entries.len() {
         let name = entries[i].name
-        if name.ends_with(".tzf") && next_active.is_empty() {
+        if name.ends_with(".tzf") {
             let id = name[0..(name.len() - 4)].clone()
-            if valid_pack_name(id) { next_active = id }
+            if valid_pack_name(id) {
+                next_active = id
+                break
+            }
         }
     }
     let activated = set_active_pack_name(next_active)
@@ -325,7 +336,6 @@ pub fn default_model_language(models: u64) -> str needs { std.sys.Env, TinyAsr }
     }
     "en"
 }
-
 
 pub fn saved_lang_path() -> str needs { std.sys.Env } {
     let dir = cache_dir()
@@ -407,24 +417,25 @@ pub fn try_reload_daemon() -> () needs { std.os.Libc, std.sys.Net, std.sys.Env, 
     let fd_raw = try { std.os.Libc.socket(1, 1, 0)? } catch { std.os.Errno { .. } => return }
     let (addr, len) = match sockaddr_un(socket_path()) {
         .Some(v) => v,
-        .None => return,
+        .None => { let _ = UnixSys.close(fd_raw); return },
     }
-    let connected = try { UnixSys.connect(fd_raw, addr, len)? } catch { std.os.Errno { .. } => return }
-    if connected != 0 { return }
+    let connected = try { UnixSys.connect(fd_raw, addr, len)? } catch { std.os.Errno { .. } => { let _ = UnixSys.close(fd_raw); return } }
+    if connected != 0 { let _ = UnixSys.close(fd_raw); return }
     let fd = std.os.from_raw(fd_raw)
-    let _ = try { std.sys.Net.send(fd, std.bytes.of_str("reload\n"))? } catch { std.sys.IoError { .. } => { let _ = std.os.into_raw(move fd); return } }
-    let _ = std.os.into_raw(move fd)
+    let _ = try { std.sys.Net.send(fd, std.bytes.of_str("reload\n"))? } catch { std.sys.IoError { .. } => () }
+    close_fd(move fd)
 }
 
-pub fn reload_models(mut d: Daemon) -> str needs { std.Unsafe, std.mem.Arena, std.sys.Env, std.sys.Fs, std.sys.Stdio, Embedded, TinyAsr } {
-    if d.stream != 0 { TinyAsr.tinyasr_session_free(d.stream); d.stream = 0 }
-    d.committed_text = ""
-    d.open_text = ""
-    d.partial_text = ""
+pub fn reload_models(mut d: Daemon) -> str needs { std.Unsafe, std.mem.Arena, std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Process, PulseAudio, Embedded, TinyAsr } {
+    if d.capturing {
+        PulseAudio.audio_stop()
+        run_status("hyprctl", ["reload"])
+        d.capturing = false
+    }
+    drop_stream(mut d)
     if d.models != 0 { TinyAsr.tinyasr_free(d.models) }
     d.models = load_models()
     load_paragraphs(d.models)
-    d.capturing = false
     d.lang = load_saved_lang(d.models)
     if d.models != 0 { "OK reloaded" } else { "ERR reload" }
 }
@@ -447,6 +458,7 @@ pub fn words_text(arr: std.json.Cursor) -> str {
 pub fn apply_stream_events(mut d: Daemon, json: str) -> () {
     let cursor = std.json.Cursor.new(std.bytes.of_str(json))
     let at: u64 = 0
+    let dirty = false
     loop {
         let elem = try { cursor.index(at)? } catch { std.json.Bad { .. } => break }
         let kind = try { elem.field("type")?.as_str()? } catch { std.json.Bad { .. } => "" }
@@ -459,20 +471,31 @@ pub fn apply_stream_events(mut d: Daemon, json: str) -> () {
                     d.committed_text.push(text)
                 }
                 d.open_text = ""
+                dirty = true
             },
             "partial" => {
                 let open = try { elem.field("open")? } catch { std.json.Bad { .. } => break }
                 d.open_text = words_text(open)
+                dirty = true
             },
             "replace" => {
                 let words = try { elem.field("words")? } catch { std.json.Bad { .. } => break }
                 d.committed_text = words_text(words)
                 d.open_text = ""
+                dirty = true
             },
             _ => (),
         }
-        d.partial_text = if d.open_text.is_empty() { d.committed_text.clone() } else if d.committed_text.is_empty() { d.open_text.clone() } else { "${d.committed_text.clone()} ${d.open_text.clone()}" }
         at += 1
+    }
+    if dirty {
+        d.partial_text = if d.open_text.is_empty() {
+            d.committed_text.clone()
+        } else if d.committed_text.is_empty() {
+            d.open_text.clone()
+        } else {
+            "${d.committed_text.clone()} ${d.open_text.clone()}"
+        }
     }
 }
 
@@ -490,16 +513,28 @@ pub fn drop_stream(mut d: Daemon) needs { TinyAsr } {
     d.partial_text = ""
 }
 
-pub fn do_tick(mut d: Daemon) -> () needs { PulseAudio, TinyAsr, std.mem.Arena } {
-    if !d.capturing || d.stream == 0 { return }
-    let chunk = Vec.filled(4096, 0.0)
-    let count = 0
-    let _ = PulseAudio.audio_drain_new(mut chunk.view_of_mut(), mut count)
-    if count == 0 { return }
-    chunk.truncate(count)
-    match TinyAsr.tinyasr_session_push(d.stream, chunk.view_of()) {
+pub fn do_tick_count(mut d: Daemon) -> u64 needs { PulseAudio, TinyAsr, std.mem.Arena } {
+    if !d.capturing || d.stream == 0 { return 0 }
+    let count: u64 = 0
+    let _ = PulseAudio.audio_drain_new(mut d.tick_buf.view_of_mut(), mut count)
+    if count == 0 { return 0 }
+    let n = if count > d.tick_buf.len() { d.tick_buf.len() } else { count }
+    match TinyAsr.tinyasr_session_push(d.stream, d.tick_buf.view_of()[0..n]) {
         .Some(events) => apply_stream_events(mut d, events),
         .None => (),
+    }
+    n
+}
+
+pub fn do_tick(mut d: Daemon) -> () needs { PulseAudio, TinyAsr, std.mem.Arena } {
+    let _ = do_tick_count(mut d)
+}
+
+pub fn drain_stream(mut d: Daemon) -> () needs { PulseAudio, TinyAsr, std.mem.Arena } {
+    if !d.capturing || d.stream == 0 { return }
+    let cap = d.tick_buf.len()
+    for _ in 0..MAX_DRAIN_ITERS {
+        if do_tick_count(mut d) < cap { break }
     }
 }
 
@@ -532,15 +567,14 @@ pub fn start_recording(mut d: Daemon) -> str needs { std.sys.Process, std.sys.En
     "OK recording"
 }
 
-pub fn transcribe(mut d: Daemon) -> Option<str> needs { TinyAsr, std.mem.Arena } {
-    if d.models == 0 { return .None }
+pub fn transcribe(models: u64, lang_str: str, pcm: [f32]) -> Option<str> needs { TinyAsr, std.mem.Arena } {
+    if models == 0 { return .None }
     let err = error_buffer()
-    let lang = try { std.ffi.CStr.from_bytes(std.bytes.of_str(d.lang))? } catch { std.Malformed { .. } => return .None }
-    let file = TinyAsr.tinyasr_file_new(d.models, lang, 0, mut err.slice_mut(0, 512))
+    let lang = try { std.ffi.CStr.from_bytes(std.bytes.of_str(lang_str))? } catch { std.Malformed { .. } => return .None }
+    let file = TinyAsr.tinyasr_file_new(models, lang, 0, mut err.slice_mut(0, 512))
     if file == 0 { return .None }
-    if d.pcm.len() > 0 { TinyAsr.tinyasr_file_push(file, d.pcm.view_of()) }
-    let silence = Vec.with_capacity(4800)
-    for _ in 0..4800 { silence.push(0.0) }
+    if pcm.len() > 0 { TinyAsr.tinyasr_file_push(file, pcm) }
+    let silence = Vec.filled(4800, 0.0)
     TinyAsr.tinyasr_file_push(file, silence.view_of())
     TinyAsr.tinyasr_file_finish(file)
     let text = ""
@@ -570,24 +604,28 @@ pub fn transcribe(mut d: Daemon) -> Option<str> needs { TinyAsr, std.mem.Arena }
 
 pub fn stop_recording(mut d: Daemon) -> str needs { std.Unsafe, std.sys.Process, std.sys.Clock, std.sys.Env, PulseAudio, TinyAsr, std.mem.Arena } {
     if !d.capturing { return "ERR not recording" }
+    PulseAudio.audio_stop()
+    drain_stream(mut d)
+    d.capturing = false
     run_status("hyprctl", ["reload"])
     play_sound("stop.wav")
-    PulseAudio.audio_stop()
-    d.capturing = false
-    d.pcm = Vec.filled(MAX_REC_SAMPLES, 0.0)
-    let copied = 0
-    let rc = PulseAudio.audio_copy(mut d.pcm.view_of_mut(), mut copied)
-    if rc == AUDIO_ERR { return "ERR audio" }
-    if rc == AUDIO_TOO_LONG { return "ERR recording-too-long" }
-    d.pcm.truncate(copied)
     let text = match finish_stream(mut d) {
-        .Some(t) if !t.is_empty() => t,
-        _ => match transcribe(mut d) {
-            .None => "ERR transcription",
-            .Some(t) => t,
+        .Some(t) => t,
+        .None => {
+            if d.pcm.len() < MAX_REC_SAMPLES {
+                d.pcm = Vec.filled(MAX_REC_SAMPLES, 0.0)
+            }
+            let copied: u64 = 0
+            let rc = PulseAudio.audio_copy(mut d.pcm.view_of_mut(), mut copied)
+            if rc == AUDIO_ERR { return "ERR audio" }
+            if rc == AUDIO_TOO_LONG { return "ERR recording-too-long" }
+            let n = if copied > d.pcm.len() { d.pcm.len() } else { copied }
+            match transcribe(d.models, d.lang, d.pcm.view_of()[0..n]) {
+                .None => return "ERR transcription",
+                .Some(t) => t,
+            }
         },
     }
-    if text == "ERR transcription" { return text }
     if text.is_empty() { return "OK empty" }
     if !wl_copy_text(text) { return "ERR clipboard" }
     std.time.sleep(std.time.millis(30))
@@ -612,9 +650,7 @@ pub fn format_level(v: f32) -> str {
     if pct == 100 { "1.00" } else if pct < 10 { "0.0$pct" } else { "0.$pct" }
 }
 
-pub fn handle_line(mut d: Daemon, line: str, move conn: std.os.Fd) -> () needs { std.Unsafe, std.sys.Net, std.sys.Clock, std.sys.Process, std.sys.Fs, std.sys.Env, std.sys.Stdio, Embedded, PulseAudio, TinyAsr, std.mem.Arena } {
-    if line == "status" && d.capturing { do_tick(mut d) }
-    let level_str = if d.capturing { format_level(PulseAudio.audio_level()) } else { "0.00" }
+pub fn handle_line(mut d: Daemon, line: str, move conn: std.os.Fd) -> () needs { std.Unsafe, std.sys.Net, std.sys.Clock, std.sys.Process, std.sys.Fs, std.sys.Env, std.sys.Stdio, Embedded, PulseAudio, TinyAsr, std.mem.Arena, UnixSys } {
     let reply = match line {
         "start" => start_recording(mut d),
         "stop" => stop_recording(mut d),
@@ -622,7 +658,17 @@ pub fn handle_line(mut d: Daemon, line: str, move conn: std.os.Fd) -> () needs {
         "cancel" => cancel_recording(mut d),
         "tick" => { do_tick(mut d); "OK tick" },
         "ping" => "OK pong",
-        "status" => if d.models == 0 { "{\"status\":\"no-model\",\"lang\":\"\",\"level\":$level_str,\"partial\":${json_string(d.partial_text)}}" } else if d.capturing { "{\"status\":\"recording\",\"lang\":${json_string(d.lang)},\"level\":$level_str,\"partial\":${json_string(d.partial_text)}}" } else { "{\"status\":\"idle\",\"lang\":${json_string(d.lang)},\"level\":$level_str,\"partial\":${json_string(d.partial_text)}}" },
+        "status" => {
+            if d.models == 0 {
+                "{\"status\":\"no-model\",\"lang\":\"\",\"level\":0.00,\"partial\":${json_string(d.partial_text)}}"
+            } else if d.capturing {
+                do_tick(mut d)
+                let level_str = format_level(PulseAudio.audio_level())
+                "{\"status\":\"recording\",\"lang\":${json_string(d.lang)},\"level\":$level_str,\"partial\":${json_string(d.partial_text)}}"
+            } else {
+                "{\"status\":\"idle\",\"lang\":${json_string(d.lang)},\"level\":0.00,\"partial\":${json_string(d.partial_text)}}"
+            }
+        },
         "packs" => list_installed_packs_json(),
         "langs" => list_langs_json(d),
         "quit" => "OK bye",
@@ -641,22 +687,24 @@ pub fn handle_line(mut d: Daemon, line: str, move conn: std.os.Fd) -> () needs {
         },
     }
     let _ = try { std.sys.Net.send(conn, std.bytes.of_str("$reply\n"))? } catch { std.sys.IoError { .. } => () }
-    let _ = std.os.into_raw(move conn)
+    close_fd(move conn)
 }
 
 pub fn ping_existing() -> bool needs { std.os.Libc, std.sys.Net, std.sys.Env, UnixSys } {
     let fd_raw = try { std.os.Libc.socket(1, 1, 0)? } catch { std.os.Errno { .. } => return false }
     let (addr, len) = match sockaddr_un(socket_path()) {
         .Some(v) => v,
-        .None => return false,
+        .None => { let _ = UnixSys.close(fd_raw); return false },
     }
-    let connected = try { UnixSys.connect(fd_raw, addr, len)? } catch { std.os.Errno { .. } => return false }
-    if connected != 0 { return false }
+    let connected = try { UnixSys.connect(fd_raw, addr, len)? } catch { std.os.Errno { .. } => { let _ = UnixSys.close(fd_raw); return false } }
+    if connected != 0 { let _ = UnixSys.close(fd_raw); return false }
     let fd = std.os.from_raw(fd_raw)
-    let _ = try { std.sys.Net.send(fd, std.bytes.of_str("ping\n"))? } catch { std.sys.IoError { .. } => { let _ = std.os.into_raw(move fd); return false } }
+    let sent = try { std.sys.Net.send(fd, std.bytes.of_str("ping\n"))?; true } catch { std.sys.IoError { .. } => false }
+    if !sent { close_fd(move fd); return false }
     let inbox = std.bytes.Bytes.with_capacity(65536)
-    let _ = try { std.sys.Net.recv_upto(fd, mut inbox, 65536)? } catch { std.sys.IoError { .. } => { let _ = std.os.into_raw(move fd); return false } }
-    let _ = std.os.into_raw(move fd)
+    let recvd = try { std.sys.Net.recv_upto(fd, mut inbox, 65536)?; true } catch { std.sys.IoError { .. } => false }
+    close_fd(move fd)
+    if !recvd { return false }
     let reply = try { inbox.to_str()? } catch { std.Malformed { .. } => return false }
     reply.starts_with("OK")
 }
@@ -665,27 +713,45 @@ pub fn serve() -> u8 needs { std.Unsafe, std.sys.Host, std.os.Libc, std.sys.Proc
     if ping_existing() { return 0 }
     if PulseAudio.audio_init() == 0 { return 1 }
     let models = load_models()
-    
     load_paragraphs(models)
     let sock = socket_path()
     let _ = try { std.sys.Fs.remove(sock)? } catch { std.sys.IoError { .. } => () }
     let listener_raw = try { std.os.Libc.socket(1, 1, 0)? } catch { std.os.Errno { .. } => { PulseAudio.audio_shutdown(); return 1 } }
     let (addr, len) = match sockaddr_un(sock) {
         .Some(v) => v,
-        .None => { PulseAudio.audio_shutdown(); return 1 },
+        .None => { let _ = UnixSys.close(listener_raw); PulseAudio.audio_shutdown(); return 1 },
     }
-    let bound = try { UnixSys.bind(listener_raw, addr, len)? } catch { std.os.Errno { .. } => { PulseAudio.audio_shutdown(); return 1 } }
-    if bound != 0 { PulseAudio.audio_shutdown(); return 1 }
-    let listened = try { std.os.Libc.listen(listener_raw, 4)? } catch { std.os.Errno { .. } => { PulseAudio.audio_shutdown(); return 1 } }
-    if listened != 0 { PulseAudio.audio_shutdown(); return 1 }
-    let poller = try { std.sys.Poll.open()? } catch { std.sys.IoError { .. } => { PulseAudio.audio_shutdown(); return 1 } }
-    let _ = try { std.sys.Poll.register(mut poller, listener_raw, std.sys.Token { raw: 1 }, std.sys.Interest.of(.Readable))? } catch { std.sys.IoError { .. } => { PulseAudio.audio_shutdown(); return 1 } }
+    let bound = try { UnixSys.bind(listener_raw, addr, len)? } catch { std.os.Errno { .. } => { let _ = UnixSys.close(listener_raw); PulseAudio.audio_shutdown(); return 1 } }
+    if bound != 0 { let _ = UnixSys.close(listener_raw); PulseAudio.audio_shutdown(); return 1 }
+    let listened = try { std.os.Libc.listen(listener_raw, 4)? } catch { std.os.Errno { .. } => { let _ = UnixSys.close(listener_raw); PulseAudio.audio_shutdown(); return 1 } }
+    if listened != 0 { let _ = UnixSys.close(listener_raw); PulseAudio.audio_shutdown(); return 1 }
+    let poller = try { std.sys.Poll.open()? } catch { std.sys.IoError { .. } => { let _ = UnixSys.close(listener_raw); PulseAudio.audio_shutdown(); return 1 } }
+    let _ = try { std.sys.Poll.register(mut poller, listener_raw, std.sys.Token { raw: 1 }, std.sys.Interest.of(.Readable))? } catch {
+        std.sys.IoError { .. } => {
+            let _ = try { std.sys.Poll.close(mut poller)? } catch { std.sys.IoError { .. } => () }
+            let _ = UnixSys.close(listener_raw)
+            PulseAudio.audio_shutdown()
+            return 1
+        }
+    }
     let initial_lang = load_saved_lang(models)
-    let d = Daemon { models: models, listener: listener_raw, capturing: false, lang: initial_lang, pcm: Vec.new(), stream: 0, committed_text: "", open_text: "", partial_text: "" }
+    let d = Daemon {
+        models: models,
+        listener: listener_raw,
+        capturing: false,
+        lang: initial_lang,
+        pcm: Vec.new(),
+        tick_buf: Vec.filled(TICK_BUF_SAMPLES, 0.0),
+        stream: 0,
+        committed_text: "",
+        open_text: "",
+        partial_text: "",
+    }
     let ready = Vec.with_capacity(64)
     let done = false
     loop {
-        let _ = try { std.sys.Poll.wait(mut poller, mut ready, .Some(50000000))? } catch { std.sys.IoError { .. } => break }
+        ready.clear()
+        let _ = try { std.sys.Poll.wait(mut poller, mut ready, .None)? } catch { std.sys.IoError { .. } => break }
         let triggered = false
         for i in 0..ready.len() { if ready[i].token.raw == 1 { triggered = true } }
         if triggered {
@@ -700,7 +766,7 @@ pub fn serve() -> u8 needs { std.Unsafe, std.sys.Host, std.os.Libc, std.sys.Proc
                 let cmd = line.trim()
                 if cmd == "quit" {
                     let _ = try { std.sys.Net.send(client_fd, std.bytes.of_str("OK bye\n"))? } catch { std.sys.IoError { .. } => () }
-                    let _ = std.os.into_raw(move client_fd)
+                    close_fd(move client_fd)
                     done = true
                 } else {
                     handle_line(mut d, cmd, move client_fd)
@@ -711,7 +777,10 @@ pub fn serve() -> u8 needs { std.Unsafe, std.sys.Host, std.os.Libc, std.sys.Proc
     }
     let _ = try { std.sys.Fs.remove(sock)? } catch { std.sys.IoError { .. } => () }
     let _ = try { std.sys.Poll.close(mut poller)? } catch { std.sys.IoError { .. } => () }
-    TinyAsr.tinyasr_free(models)
+    let _ = UnixSys.close(d.listener)
+    if d.capturing { PulseAudio.audio_stop() }
+    drop_stream(mut d)
+    if d.models != 0 { TinyAsr.tinyasr_free(d.models) }
     PulseAudio.audio_shutdown()
     0
 }
@@ -720,15 +789,17 @@ pub fn send_command(cmd: str) -> u8 needs { std.sys.Net, std.os.Libc, std.sys.En
     let fd_raw = try { std.os.Libc.socket(1, 1, 0)? } catch { std.os.Errno { .. } => { if cmd == "start" { play_sound("error.wav") }; return 1 } }
     let (addr, len) = match sockaddr_un(socket_path()) {
         .Some(v) => v,
-        .None => return 1,
+        .None => { let _ = UnixSys.close(fd_raw); return 1 },
     }
-    let connected = try { UnixSys.connect(fd_raw, addr, len)? } catch { std.os.Errno { .. } => { return 1 } }
-    if connected != 0 { if cmd == "start" { play_sound("error.wav") }; return 1 }
+    let connected = try { UnixSys.connect(fd_raw, addr, len)? } catch { std.os.Errno { .. } => { let _ = UnixSys.close(fd_raw); return 1 } }
+    if connected != 0 { let _ = UnixSys.close(fd_raw); if cmd == "start" { play_sound("error.wav") }; return 1 }
     let fd = std.os.from_raw(fd_raw)
-    let _ = try { std.sys.Net.send(fd, std.bytes.of_str("$cmd\n"))? } catch { std.sys.IoError { .. } => { let _ = std.os.into_raw(move fd); return 1 } }
+    let sent = try { std.sys.Net.send(fd, std.bytes.of_str("$cmd\n"))?; true } catch { std.sys.IoError { .. } => false }
+    if !sent { close_fd(move fd); return 1 }
     let inbox = std.bytes.Bytes.with_capacity(65536)
-    let _ = try { std.sys.Net.recv_upto(fd, mut inbox, 65536)? } catch { std.sys.IoError { .. } => { let _ = std.os.into_raw(move fd); return 1 } }
-    let _ = std.os.into_raw(move fd)
+    let recvd = try { std.sys.Net.recv_upto(fd, mut inbox, 65536)?; true } catch { std.sys.IoError { .. } => false }
+    close_fd(move fd)
+    if !recvd { return 1 }
     let reply = try { inbox.to_str()? } catch { std.Malformed { .. } => "" }
     let _ = std.sys.Stdio.write_out(reply) ?? ()
     if reply.starts_with("ERR") { 1 } else { 0 }
