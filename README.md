@@ -157,3 +157,42 @@ Le binaire `blood-whisper` fonctionne en architecture client-démon via un socke
   ```bash
   ./install.sh
   ```
+
+---
+
+## Ajouter d'autres langues (Packs officiels TinyASR / Telegram)
+
+Par défaut, **Blood Whisper** embarque directement le pack **Français / Allemand (`fr-de`)** issu du dépôt officiel [dkaraush/tinyasr](https://github.com/dkaraush/tinyasr/tree/main/models) (le moteur vocal de Telegram).
+
+### Changer de langue active
+- **Via le panneau Omarchy :** Cliquez sur l'icône micro dans la barre supérieure et sélectionnez la langue voulue.
+- **Via le terminal :**
+  ```bash
+  blood-whisper langs          # Affiche les langues du modèle actif
+  blood-whisper set-lang de    # Bascule en allemand
+  blood-whisper set-lang fr    # Revient en français
+  ```
+
+### Installer un autre pack linguistique en une commande
+
+Vous pouvez télécharger et activer n'importe quel modèle officiel depuis [dkaraush/tinyasr/models](https://github.com/dkaraush/tinyasr/tree/main/models) sans recompiler le projet :
+
+```bash
+# Exemples de packs officiels disponibles :
+blood-whisper install-lang en-es-it-pt   # Anglais, Espagnol, Italien, Portugais
+blood-whisper install-lang en-ru-uk      # Anglais, Russe, Ukrainien
+blood-whisper install-lang nl-sv-no-da-is-af  # Néerlandais, Suédois, Norvégien, Danois
+blood-whisper install-lang ar            # Arabe
+blood-whisper install-lang ja            # Japonais
+blood-whisper install-lang zh            # Chinois
+
+# Puis redémarrez le démon pour charger le nouveau pack :
+blood-whisper quit && hyprctl dispatch "hl.dsp.exec_cmd('blood-whisper daemon')"
+```
+
+Pour revenir au pack Français/Allemand embarqué par défaut :
+
+```bash
+blood-whisper install-lang fr-de
+blood-whisper quit && hyprctl dispatch "hl.dsp.exec_cmd('blood-whisper daemon')"
+```
