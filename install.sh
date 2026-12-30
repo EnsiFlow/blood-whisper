@@ -86,6 +86,7 @@ if [ -f "$BINDINGS" ] && ! grep -q "blood-whisper" "$BINDINGS"; then
 hl.bind("Alt_R", hl.dsp.exec_cmd("blood-whisper start"), { ignore_mods = true })
 hl.bind("Alt_R", hl.dsp.exec_cmd("blood-whisper stop"), { release = true, ignore_mods = true })
 hl.bind("Escape", hl.dsp.exec_cmd("blood-whisper cancel"))
+hl.bind("ALT + space", hl.dsp.exec_cmd("blood-whisper toggle"))
 LUA
 fi
 

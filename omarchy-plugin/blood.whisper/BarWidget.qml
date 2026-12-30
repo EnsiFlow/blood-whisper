@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import QtQuick.Controls
 import Quickshell
 import Quickshell.Io
+import Quickshell.Wayland
 import qs.Ui
 import qs.Commons
 import qs.Commons as Commons
@@ -125,6 +126,7 @@ BarWidget {
 
   property string whisperState: "offline"
   property string currentLang: ""
+  property real audioLevel: 0.0
   property var availableLangs: []
   property var installedPacks: []
   property string activePack: ""
@@ -222,6 +224,7 @@ BarWidget {
           var obj = JSON.parse(this.text.trim())
           if (obj.status) root.whisperState = obj.status
           root.currentLang = obj.lang || ""
+          root.audioLevel = (typeof obj.level === "number") ? Math.max(0, Math.min(1, obj.level)) : 0
         } catch (e) { root.whisperState = "offline" }
       }
     }
@@ -284,9 +287,11 @@ BarWidget {
 
   Timer {
     id: statusTimer
-    interval: 1000
+    // Fast poll only while recording, so the capsule waveform tracks the
+    // microphone in real time without consuming CPU at rest.
+    interval: root.isRecording ? 50 : 250
     repeat: true
-    running: root.panelOpen || root.isRecording
+    running: true
     onTriggered: { if (!statusProc.running) statusProc.running = true }
   }
 
@@ -465,7 +470,7 @@ BarWidget {
           border.width: 1
           implicitWidth: k1.implicitWidth + 10
           implicitHeight: k1.implicitHeight + 4
-          Text { id: k1; anchors.centerIn: parent; textFormat: Text.PlainText; text: "Right Alt"; color: Commons.Color.accent; font.pixelSize: 10; font.bold: true }
+          Text { id: k1; anchors.centerIn: parent; textFormat: Text.PlainText; text: "Alt_R / Alt+Space"; color: Commons.Color.accent; font.pixelSize: 10; font.bold: true }
         }
         Text { textFormat: Text.PlainText; text: strings.t("dictAction"); color: Commons.Color.foreground; opacity: 0.65; font.pixelSize: 11 }
 
@@ -481,6 +486,91 @@ BarWidget {
           Text { id: k2; anchors.centerIn: parent; textFormat: Text.PlainText; text: "Esc"; color: Commons.Color.accent; font.pixelSize: 10; font.bold: true }
         }
         Text { textFormat: Text.PlainText; text: strings.t("escCancel"); color: Commons.Color.foreground; opacity: 0.65; font.pixelSize: 11 }
+      }
+    }
+  }
+
+  // Floating audio capsule (Dynamic Island style), bottom-center, only
+  // while recording. It never takes keyboard focus.
+  PanelWindow {
+    id: capsuleWindow
+    screen: root.bar ? root.bar.screen : null
+    visible: root.isRecording
+    color: "transparent"
+    exclusionMode: ExclusionMode.Ignore
+    exclusiveZone: 0
+    WlrLayershell.namespace: "blood-whisper-capsule"
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+    anchors.bottom: true
+    margins.bottom: 24
+    implicitWidth: 156
+    implicitHeight: 34
+
+    Rectangle {
+      id: capsule
+      anchors.fill: parent
+      radius: height / 2
+      color: "#eb111113"
+      border.color: "#2effffff"
+      border.width: 1
+
+      Rectangle {
+        anchors.left: parent.left
+        anchors.leftMargin: 5
+        anchors.verticalCenter: parent.verticalCenter
+        width: 24
+        height: 24
+        radius: 12
+        color: cancelMouse.containsMouse ? "#33ffffff" : "#1affffff"
+        Text { anchors.centerIn: parent; textFormat: Text.PlainText; text: "\uf00d"; color: "#ccffffff"; font.pixelSize: 10 }
+        MouseArea {
+          id: cancelMouse
+          anchors.fill: parent
+          hoverEnabled: true
+          cursorShape: Qt.PointingHandCursor
+          onClicked: { if (root.bar) { root.bar.run(root.binPath + " cancel"); root.audioLevel = 0 } }
+        }
+      }
+
+      Row {
+        anchors.centerIn: parent
+        spacing: 2.5
+
+        Repeater {
+          model: 11
+          delegate: Rectangle {
+            required property int index
+            readonly property real profile: Math.sin((index + 1) / 12 * Math.PI)
+            readonly property real wobble: 0.82 + 0.18 * Math.sin(index * 2.4 + root.audioLevel * 6.0)
+            anchors.verticalCenter: parent.verticalCenter
+            width: 2.5
+            radius: width / 2
+            color: "#ffffff"
+            height: 4 + root.audioLevel * 16 * profile * wobble
+            Behavior on height {
+              NumberAnimation { duration: 65; easing.type: Easing.OutCubic }
+            }
+          }
+        }
+      }
+
+      Rectangle {
+        anchors.right: parent.right
+        anchors.rightMargin: 5
+        anchors.verticalCenter: parent.verticalCenter
+        width: 24
+        height: 24
+        radius: 12
+        color: okMouse.containsMouse ? "#d9ffffff" : "#f5ffffff"
+        Text { anchors.centerIn: parent; textFormat: Text.PlainText; text: "\uf00c"; color: "#111111"; font.pixelSize: 10 }
+        MouseArea {
+          id: okMouse
+          anchors.fill: parent
+          hoverEnabled: true
+          cursorShape: Qt.PointingHandCursor
+          onClicked: { if (root.bar) { root.bar.run(root.binPath + " stop"); root.audioLevel = 0 } }
+        }
       }
     }
   }
