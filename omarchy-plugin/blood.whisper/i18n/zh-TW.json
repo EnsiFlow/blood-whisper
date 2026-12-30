@@ -1,0 +1,18 @@
+{
+  "ready": "就緒",
+  "listening": "正在聆聽",
+  "stopped": "已停止",
+  "nopack": "無套件",
+  "loading": "正在下載...",
+  "packError": "套件錯誤",
+  "activeLang": "活動語言",
+  "installed": "已安裝的套件",
+  "recShort": "建議",
+  "dlPack": "下載套件 (38)",
+  "hidePacks": "官方套件（捲動 ↕）",
+  "startD": "啟動守護程序",
+  "stopRec": "停止錄音",
+  "dictate": "現在口述",
+  "dictAction": "口述",
+  "escCancel": "取消"
+}

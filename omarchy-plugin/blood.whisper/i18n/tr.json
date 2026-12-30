@@ -1,0 +1,18 @@
+{
+  "ready": "Hazır",
+  "listening": "Dinliyor",
+  "stopped": "Durduruldu",
+  "nopack": "Paket yok",
+  "loading": "İndiriliyor...",
+  "packError": "Paket hatası",
+  "activeLang": "AKTİF DİL",
+  "installed": "YÜKLÜ PAKETLER",
+  "recShort": "Önerilen",
+  "dlPack": "Paket indir (38)",
+  "hidePacks": "Resmî paketler (kaydır ↕)",
+  "startD": "Daemon başlat",
+  "stopRec": "Kaydı durdur",
+  "dictate": "Şimdi dikte et",
+  "dictAction": "Dikte et",
+  "escCancel": "Vazgeç"
+}

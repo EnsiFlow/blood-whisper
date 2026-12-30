@@ -13,8 +13,6 @@
   "startD": "Start daemon",
   "stopRec": "Stop recording",
   "dictate": "Dictate now",
-  "shortcuts": "SHORTCUTS",
-  "holdAlt": "Hold Right Alt",
   "dictAction": "Dictate",
   "escCancel": "Cancel"
 }

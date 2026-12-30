@@ -1,0 +1,18 @@
+{
+  "ready": "Spremno",
+  "listening": "Slušam",
+  "stopped": "Zaustavljeno",
+  "nopack": "Nema paketa",
+  "loading": "Preuzimanje...",
+  "packError": "Greška paketa",
+  "activeLang": "AKTIVNI JEZIK",
+  "installed": "INSTALIRANI PAKETI",
+  "recShort": "Preporučeno",
+  "dlPack": "Preuzmi paket (38)",
+  "hidePacks": "Službeni paketi (skrolaj ↕)",
+  "startD": "Pokreni daemon",
+  "stopRec": "Zaustavi snimanje",
+  "dictate": "Diktiraj sada",
+  "dictAction": "Diktiraj",
+  "escCancel": "Odustani"
+}

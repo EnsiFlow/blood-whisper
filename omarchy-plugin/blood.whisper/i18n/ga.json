@@ -1,0 +1,18 @@
+{
+  "ready": "Réidh",
+  "listening": "Ag éisteacht",
+  "stopped": "Stoptha",
+  "nopack": "Níl pacáiste ann",
+  "loading": "Á íoslódáil...",
+  "packError": "Earráid phacáiste",
+  "activeLang": "TEANGA GHOID",
+  "installed": "PACÁISTÍ SÉADTA",
+  "recShort": "Molta",
+  "dlPack": "Íoslódáil pacáiste (38)",
+  "hidePacks": "Pacáistí oifigiúla (scrollaigh ↕)",
+  "startD": "Tosaigh an daemon",
+  "stopRec": "Stop an taifeadadh",
+  "dictate": "Labhair anois",
+  "dictAction": "Labhair",
+  "escCancel": "Cealaigh"
+}

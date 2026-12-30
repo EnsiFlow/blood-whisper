@@ -1,0 +1,18 @@
+{
+  "ready": "جاهز",
+  "listening": "أستمع",
+  "stopped": "متوقف",
+  "nopack": "لا حزمة",
+  "loading": "جارٍ التنزيل...",
+  "packError": "خطأ حزمة",
+  "activeLang": "اللغة النشطة",
+  "installed": "الحزم المثبتة",
+  "recShort": "موصى به",
+  "dlPack": "تنزيل حزمة (38)",
+  "hidePacks": "الحزم الرسمية (مرّر ↕)",
+  "startD": "تشغيل الخادم",
+  "stopRec": "إيقاف التسجيل",
+  "dictate": "املِ الآن",
+  "dictAction": "إملاء",
+  "escCancel": "إلغاء"
+}

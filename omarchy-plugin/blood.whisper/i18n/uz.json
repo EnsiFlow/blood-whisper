@@ -1,0 +1,18 @@
+{
+  "ready": "Tayyor",
+  "listening": "Tinglayapti",
+  "stopped": "Toʻxtatildi",
+  "nopack": "Paket yoʻq",
+  "loading": "Yuklanmoqda...",
+  "packError": "Paket xatosi",
+  "activeLang": "FAOL TIL",
+  "installed": "OʻRNATILGAN PAKETLAR",
+  "recShort": "Tavsiya etiladi",
+  "dlPack": "Paket yuklab oling (38)",
+  "hidePacks": "Rasmiy paketlar (siljitish ↕)",
+  "startD": "Demonni ishga tushiring",
+  "stopRec": "Yozuvni toʻxtating",
+  "dictate": "Hozir diktant qiling",
+  "dictAction": "Diktant qiling",
+  "escCancel": "Bekor qilish"
+}

@@ -1,0 +1,18 @@
+{
+  "ready": "Klar",
+  "listening": "Lyssnar",
+  "stopped": "Stoppad",
+  "nopack": "Inget paket",
+  "loading": "Laddar ner...",
+  "packError": "Paketfel",
+  "activeLang": "AKTIVT SPRÅK",
+  "installed": "INSTALLERADE PAKET",
+  "recShort": "Rekommenderat",
+  "dlPack": "Ladda ner paket (38)",
+  "hidePacks": "Officiella paket (rulla ↕)",
+  "startD": "Starta daemon",
+  "stopRec": "Stoppa inspelning",
+  "dictate": "Dikttera nu",
+  "dictAction": "Dikttera",
+  "escCancel": "Avbryt"
+}

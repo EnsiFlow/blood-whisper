@@ -13,8 +13,6 @@
   "startD": "デーモンを起動",
   "stopRec": "録音を停止",
   "dictate": "今すぐ音声入力",
-  "shortcuts": "ショートカット",
-  "holdAlt": "右Altを長押し",
   "dictAction": "音声入力",
   "escCancel": "キャンセル"
 }

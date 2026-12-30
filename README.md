@@ -22,7 +22,7 @@ Written in **Blood** and **C**, it embeds the **TinyASR** neural engine (Telegra
 
 - **100% Local Transcription:** Zero cloud requests during recognition. Only optional language pack installation uses the network (GitHub); audio capture and transcription run locally in RAM with near-zero latency.
 - **Native Omarchy Panel (Quickshell):**
-  - **Auto-localized UI (8 languages):** Automatically adapts to your OS locale (`en`, `fr`, `de`, `es`, `it`, `pt`, `ru`, `ja`).
+  - **Auto-localized UI (50 languages):** Follows the Omarchy shell language live via `Commons.Translations` (`i18n/*.json`, one per Omarchy locale), with per-key fallback to the base language, then English.
   - **Smart Recommended Pack:** Detects your system `LANG` / `LC_ALL` to suggest and install the matching language pack in one click.
   - **Full 38-Pack Manager:** Download, switch, or delete any official Telegram / TinyASR language pack directly from the popup menu (with localized tooltips on hover).
 - **Zero-Latency RAM Audio Capture (`PulseAudio` / `PipeWire`):** Dedicated C thread (`pulse.c`) with a **300 ms circular pre-buffer** in RAM so the first syllable is never clipped.

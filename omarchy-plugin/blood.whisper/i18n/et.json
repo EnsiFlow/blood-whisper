@@ -1,0 +1,18 @@
+{
+  "ready": "Valmis",
+  "listening": "Kuulan",
+  "stopped": "Peatatud",
+  "nopack": "Pole paketti",
+  "loading": "Laadin...",
+  "packError": "Paketi viga",
+  "activeLang": "AKTIIVNE KEEL",
+  "installed": "PAIGALDATUD PAKETID",
+  "recShort": "Soovitatav",
+  "dlPack": "Lae alla pakett (38)",
+  "hidePacks": "Ametlikud paketid (keri ↕)",
+  "startD": "Käivita daemon",
+  "stopRec": "Peata salvestus",
+  "dictate": "Diktime nüüd",
+  "dictAction": "Diktime",
+  "escCancel": "Tühista"
+}

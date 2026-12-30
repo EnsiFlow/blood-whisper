@@ -1,0 +1,18 @@
+{
+  "ready": "Gatavs",
+  "listening": "Klausos",
+  "stopped": "Apturēts",
+  "nopack": "Nav paketes",
+  "loading": "Lejupielādē...",
+  "packError": "Paketes kļūda",
+  "activeLang": "AKTĪVĀ VALODA",
+  "installed": "UZSTĀDĪTĀS PAKETES",
+  "recShort": "Ieteicama",
+  "dlPack": "Lejupielādēt paketi (38)",
+  "hidePacks": "Oficiālās paketes (ritiniet ↕)",
+  "startD": "Palaist daemonu",
+  "stopRec": "Apturēt ierakstu",
+  "dictate": "Diktēt tagad",
+  "dictAction": "Diktēt",
+  "escCancel": "Atcelt"
+}
