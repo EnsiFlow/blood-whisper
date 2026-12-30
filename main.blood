@@ -507,6 +507,7 @@ pub fn handle_line(mut d: Daemon, line: str, move conn: std.os.Fd) -> () needs {
     let reply = match line {
         "start" => start_recording(mut d),
         "stop" => stop_recording(mut d),
+        "toggle" => if d.capturing { stop_recording(mut d) } else { start_recording(mut d) },
         "cancel" => cancel_recording(mut d),
         "ping" => "OK pong",
         "status" => if d.models == 0 { "{\"status\":\"no-model\",\"lang\":\"\",\"level\":$level_str}" } else if d.capturing { "{\"status\":\"recording\",\"lang\":${json_string(d.lang)},\"level\":$level_str}" } else { "{\"status\":\"idle\",\"lang\":${json_string(d.lang)},\"level\":$level_str}" },
@@ -624,7 +625,7 @@ pub fn send_command(cmd: str) -> u8 needs { std.sys.Net, std.os.Libc, std.sys.En
 pub fn main() -> u8 needs { std.sys.Host, std.os.Libc } {
     let args = std.os.args()
     if args.len() < 1 {
-        std.sys.Stdio.eprintln("usage: blood-whisper daemon | start | stop | cancel | status | langs | packs | set-lang <code> | install-auto | install-lang <pack> | remove-lang <pack> | use-pack <pack> | reload | quit")
+        std.sys.Stdio.eprintln("usage: blood-whisper daemon | start | stop | toggle | cancel | status | langs | packs | set-lang <code> | install-auto | install-lang <pack> | remove-lang <pack> | use-pack <pack> | reload | quit")
         2
     } else if args[0] == "daemon" {
         provide { std.Unsafe } { provide { PulseAudio } { provide { TinyAsr } { provide { UnixSys } { provide { std.mem.Arena } { provide { Embedded } { serve() } } } } } }
@@ -652,10 +653,10 @@ pub fn main() -> u8 needs { std.sys.Host, std.os.Libc } {
         provide { UnixSys } { send_command("set-lang $l") }
     } else if args[0] == "reload" {
         provide { UnixSys } { send_command("reload") }
-    } else if args[0] == "start" || args[0] == "stop" || args[0] == "cancel" || args[0] == "status" || args[0] == "langs" || args[0] == "packs" || args[0] == "quit" {
+    } else if args[0] == "start" || args[0] == "stop" || args[0] == "toggle" || args[0] == "cancel" || args[0] == "status" || args[0] == "langs" || args[0] == "packs" || args[0] == "quit" {
         provide { UnixSys } { send_command(args[0]) }
     } else {
-        std.sys.Stdio.eprintln("usage: blood-whisper daemon | start | stop | cancel | status | langs | packs | set-lang <code> | install-auto | install-lang <pack> | remove-lang <pack> | use-pack <pack> | reload | quit")
+        std.sys.Stdio.eprintln("usage: blood-whisper daemon | start | stop | toggle | cancel | status | langs | packs | set-lang <code> | install-auto | install-lang <pack> | remove-lang <pack> | use-pack <pack> | reload | quit")
         2
     }
 }
