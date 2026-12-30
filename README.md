@@ -11,11 +11,13 @@ Written in **Blood** and **C**, it embeds the **TinyASR** neural engine (Telegra
 ### Native Omarchy Panel (Language Switcher & 38 Official Packs)
 ![Blood Whisper Omarchy Panel](assets/screenshot-1.png)
 
-### Hyprland Visual Feedback (Idle Window vs Active Dictation Glow)
+### Real-Time Streaming Preview & Final Paste
 
-| Idle Window | Active Dictation (`Right Alt` held) |
+While dictating, the active window glows with a translucent red border and the floating capsule at the bottom center expands to show the live, unpunctuated transcription as you speak. On release, the final punctuated text is pasted at the cursor.
+
+| Live Partial Transcription | Compact Capsule & Pasted Result |
 | :---: | :---: |
-| ![Idle Window](assets/screenshot-3.png) | ![Window with Red Border & Glow](assets/screenshot-2.png) |
+| ![Expanded capsule with live partial transcription](assets/screenshot-2.png) | ![Compact capsule and final text pasted into the terminal](assets/screenshot-3.png) |
 ---
 
 ## Features
@@ -25,6 +27,7 @@ Written in **Blood** and **C**, it embeds the **TinyASR** neural engine (Telegra
   - **Auto-localized UI (50 languages):** Follows the Omarchy shell language live via `Commons.Translations` (`i18n/*.json`, one per Omarchy locale), with per-key fallback to the base language, then English.
   - **Smart Recommended Pack:** Detects your system `LANG` / `LC_ALL` to suggest and install the matching language pack in one click.
   - **Full 38-Pack Manager:** Download, switch, or delete any official Telegram / TinyASR language pack directly from the popup menu (with localized tooltips on hover).
+- **Real-Time Streaming Preview:** A TinyASR live session (`tinyasr_session_*`) transcribes incoming audio incrementally while you speak, and the floating capsule expands to display the last recognized words in real time. On release, the session is finalized with automatic punctuation (`tinypar.tpar`) and the final text is pasted at the cursor.
 - **Zero-Latency RAM Audio Capture (`PulseAudio` / `PipeWire`):** Dedicated C thread (`pulse.c`) with a **300 ms circular pre-buffer** in RAM so the first syllable is never clipped.
 - **Layout-Safe Hyprland Push-to-Talk:**
   - Hold **Right Alt (`Alt_R`)**: highlights the active window with a translucent red border and targeted shadow glow without shifting window geometry.

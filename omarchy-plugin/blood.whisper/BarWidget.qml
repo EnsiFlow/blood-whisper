@@ -506,7 +506,7 @@ BarWidget {
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
     anchors.bottom: true
     margins.bottom: 24
-    implicitWidth: (root.isRecording && root.partialText) ? 420 : 156
+    implicitWidth: (root.isRecording && root.partialText !== "") ? Math.min(420, Math.max(156, Math.ceil(138 + partialMeasure.implicitWidth))) : 156
     Behavior on implicitWidth {
       NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
     }
@@ -564,11 +564,19 @@ BarWidget {
       }
 
       Text {
+        id: partialMeasure
+        visible: false
+        textFormat: Text.PlainText
+        text: root.partialText
+        font.pixelSize: 12
+      }
+
+      Text {
         visible: root.partialText !== ""
         anchors.left: waveRow.right
         anchors.leftMargin: 8
         anchors.right: parent.right
-        anchors.rightMargin: 36
+        anchors.rightMargin: 38
         anchors.verticalCenter: parent.verticalCenter
         textFormat: Text.PlainText
         text: root.partialText
