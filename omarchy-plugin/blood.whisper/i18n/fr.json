@@ -13,8 +13,6 @@
   "startD": "Démarrer le démon",
   "stopRec": "Arrêter l'enregistrement",
   "dictate": "Dicter maintenant",
-  "shortcuts": "RACCOURCIS",
-  "holdAlt": "Maintenir Alt Droite",
   "dictAction": "Dicter",
   "escCancel": "Annuler"
 }

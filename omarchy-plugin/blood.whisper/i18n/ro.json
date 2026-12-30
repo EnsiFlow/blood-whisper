@@ -1,0 +1,18 @@
+{
+  "ready": "Gata",
+  "listening": "Ascult",
+  "stopped": "Oprit",
+  "nopack": "Fără pachet",
+  "loading": "Se descarcă...",
+  "packError": "Eroare de pachet",
+  "activeLang": "LIMBA ACTIVĂ",
+  "installed": "PACHETE INSTALATE",
+  "recShort": "Recomandat",
+  "dlPack": "Descarcă un pachet (38)",
+  "hidePacks": "Pachete oficiale (derulează ↕)",
+  "startD": "Pornește daemonul",
+  "stopRec": "Oprește înregistrarea",
+  "dictate": "Dictează acum",
+  "dictAction": "Dictează",
+  "escCancel": "Anulează"
+}

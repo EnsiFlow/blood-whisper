@@ -1,0 +1,18 @@
+{
+  "ready": "A punt",
+  "listening": "Escoltant",
+  "stopped": "Aturat",
+  "nopack": "Sense paquet",
+  "loading": "Descarregant...",
+  "packError": "Error de paquet",
+  "activeLang": "IDIOMA ACTIU",
+  "installed": "PAQUETS INSTALLATS",
+  "recShort": "Recomanat",
+  "dlPack": "Descarrega un paquet (38)",
+  "hidePacks": "Paquets oficials (desplaça ↕)",
+  "startD": "Inicia el daemon",
+  "stopRec": "Atura la gravació",
+  "dictate": "Dicta ara",
+  "dictAction": "Dicta",
+  "escCancel": "Cancel·la"
+}

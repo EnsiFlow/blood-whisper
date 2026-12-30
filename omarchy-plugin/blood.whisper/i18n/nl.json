@@ -1,0 +1,18 @@
+{
+  "ready": "Klaar",
+  "listening": "Luistert",
+  "stopped": "Gestopt",
+  "nopack": "Geen pakket",
+  "loading": "Bezig met downloaden...",
+  "packError": "Pakketfout",
+  "activeLang": "ACTIEVE TAAL",
+  "installed": "GEÏNSTALLEERDE PAKKETTEN",
+  "recShort": "Aanbevolen",
+  "dlPack": "Pakket downloaden (38)",
+  "hidePacks": "Officiële pakketten (scrollen ↕)",
+  "startD": "Start daemon",
+  "stopRec": "Stop opname",
+  "dictate": "Dicteer nu",
+  "dictAction": "Dicteer",
+  "escCancel": "Annuleren"
+}

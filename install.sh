@@ -41,6 +41,7 @@ cp ./blood-whisper "$BIN_DIR/blood-whisper"
 chmod +x "$BIN_DIR/blood-whisper"
 
 echo "==> 5. Installation du plugin Quickshell Omarchy..."
+rm -rf "$PLUGIN_DIR"
 mkdir -p "$PLUGIN_DIR"
 cp -r "$REPO_DIR/omarchy-plugin/blood.whisper/." "$PLUGIN_DIR/"
 

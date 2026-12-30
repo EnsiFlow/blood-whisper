@@ -1,0 +1,18 @@
+{
+  "ready": "Kész",
+  "listening": "Figyel",
+  "stopped": "Leállítva",
+  "nopack": "Nincs csomag",
+  "loading": "Letöltés...",
+  "packError": "Csomag hiba",
+  "activeLang": "AKTÍV NYELV",
+  "installed": "TELEPÍTETT CSOMAGOK",
+  "recShort": "Ajánlott",
+  "dlPack": "Csomag letöltése (38)",
+  "hidePacks": "Hivatalos csomagok (görgess ↕)",
+  "startD": "Daemon indítása",
+  "stopRec": "Felvétel leállítása",
+  "dictate": "Diktálás most",
+  "dictAction": "Diktálás",
+  "escCancel": "Mégse"
+}

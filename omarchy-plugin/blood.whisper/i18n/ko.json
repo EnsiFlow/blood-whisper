@@ -1,0 +1,18 @@
+{
+  "ready": "준비됨",
+  "listening": "듣는 중",
+  "stopped": "정지됨",
+  "nopack": "팩 없음",
+  "loading": "다운로드 중...",
+  "packError": "팩 오류",
+  "activeLang": "활성 언어",
+  "installed": "설치된 팩",
+  "recShort": "권장",
+  "dlPack": "팩 다운로드 (38)",
+  "hidePacks": "공식 팩 (스크롤 ↕)",
+  "startD": "데몬 시작",
+  "stopRec": "녹음 중지",
+  "dictate": "지금 받아쓰기",
+  "dictAction": "받아쓰기",
+  "escCancel": "취소"
+}

@@ -26,6 +26,12 @@ BarWidget {
     return "en-es-it-pt"
   }
 
+  // Runtime codes may carry a script or variant ("uz-Cyrl", "ku-Kurmanji");
+  // the name tables are keyed by the base language only.
+  function baseCode(code) {
+    return String(code).split("-")[0].toLowerCase()
+  }
+
   function fullLangName(code) {
     var names = {
       "en": { en: "English", fr: "Anglais", de: "Englisch", es: "Inglés", it: "Inglese", pt: "Inglês", ru: "Английский", ja: "英語" },
@@ -102,9 +108,12 @@ BarWidget {
       "am": { en: "Amharic", fr: "Amharique", de: "Amharisch", es: "Amárico", it: "Amarico", pt: "Amárico", ru: "Амхарский", ja: "アムハラ語" },
       "ku": { en: "Kurdish", fr: "Kurde", de: "Kurdisch", es: "Curdo", it: "Curdo", pt: "Curdo", ru: "Курдский", ja: "クルド語" }
     }
-    var item = names[code]
-    if (!item) return code.toUpperCase()
-    return item[sysLang] || item["en"]
+    var item = names[baseCode(code)]
+    if (!item) return String(code).toUpperCase()
+    // Follow the shell language (Commons.Translations), not the locale the
+    // shell started with: strings.baseLanguage is "zh" for zh-CN, "pt" for
+    // pt-BR, "es" for es-MX, "no" for nb-NO.
+    return item[strings.baseLanguage] || item["en"]
   }
 
   function packTooltip(packId) {
@@ -177,17 +186,31 @@ BarWidget {
   }
 
   function langLabel(code) {
+    // Endonyms: each language named in itself, so the ACTIVE LANGUAGE list
+    // needs no translation whatever the shell language is.
     var nativeNames = {
-      "fr": "Français", "de": "Deutsch", "en": "English",
-      "es": "Español", "it": "Italiano", "pt": "Português",
-      "ru": "Русский", "uk": "Українська", "nl": "Nederlands",
-      "sv": "Svenska", "no": "Norsk", "da": "Dansk",
-      "pl": "Polski", "cs": "Čeština", "sk": "Slovenčina",
-      "ar": "العربية", "he": "עברית", "fa": "فارسی",
-      "el": "Ελληνικά", "ja": "日本語", "ko": "한국어",
-      "zh": "中文", "vi": "Tiếng Việt", "tr": "Türkçe"
+      "en": "English", "fr": "Français", "de": "Deutsch", "es": "Español",
+      "it": "Italiano", "pt": "Português", "ru": "Русский", "uk": "Українська",
+      "fa": "فارسی", "km": "ខ្មែរ", "nl": "Nederlands", "sv": "Svenska",
+      "no": "Norsk", "da": "Dansk", "is": "Íslenska", "af": "Afrikaans",
+      "pl": "Polski", "cs": "Čeština", "sk": "Slovenčina", "bg": "Български",
+      "sr": "Српски", "hr": "Hrvatski", "bs": "Bosanski", "sl": "Slovenščina",
+      "mk": "Македонски", "hu": "Magyar", "fi": "Suomi", "et": "Eesti",
+      "lt": "Lietuvių", "lv": "Latviešu", "ro": "Română", "sq": "Shqip",
+      "tr": "Türkçe", "az": "Azərbaycan dili", "ka": "ქართული", "hy": "Հայերեն",
+      "kk": "Қазақша", "ky": "Кыргызча", "tt": "Татарча", "ba": "Башҡорт",
+      "hi": "हिन्दी", "mr": "मराठी", "ur": "اردو", "gu": "ગુજરાતી",
+      "bn": "বাংলা", "pa": "ਪੰਜਾਬੀ", "si": "සිංහල", "or": "ଓଡ଼ିଆ",
+      "as": "অসমীয়া", "ta": "தமிழ்", "te": "తెలుగు", "kn": "ಕನ್ನಡ",
+      "ml": "മലയാളം", "id": "Bahasa Indonesia", "ms": "Bahasa Melayu",
+      "th": "ไทย", "lo": "ລາວ", "ar": "العربية", "he": "עברית",
+      "el": "Ελληνικά", "be": "Беларуская", "ja": "日本語", "ko": "한국어",
+      "zh": "中文", "yue": "粵語", "vi": "Tiếng Việt", "uz": "Oʻzbekcha",
+      "tk": "Türkmençe", "tg": "Тоҷикӣ", "mn": "Монгол", "my": "မြန်မာ",
+      "am": "አማርኛ", "ku": "Kurdî"
     }
-    return (nativeNames[code] || fullLangName(code)) + " (" + code + ")"
+    var base = baseCode(code)
+    return (nativeNames[base] || fullLangName(code)) + " (" + code + ")"
   }
 
   Process {

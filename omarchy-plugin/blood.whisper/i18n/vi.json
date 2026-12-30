@@ -1,0 +1,18 @@
+{
+  "ready": "Sẵn sàng",
+  "listening": "Đang nghe",
+  "stopped": "Đã dừng",
+  "nopack": "Không có gói",
+  "loading": "Đang tải...",
+  "packError": "Lỗi gói",
+  "activeLang": "NGÔN NGỮ ĐANG DÙNG",
+  "installed": "GÓI ĐÃ CÀI",
+  "recShort": "Được đề xuất",
+  "dlPack": "Tải gói (38)",
+  "hidePacks": "Gói chính thức (cuộn ↕)",
+  "startD": "Bắt đầu daemon",
+  "stopRec": "Dừng ghi âm",
+  "dictate": "Đọc chính tả ngay",
+  "dictAction": "Đọc chính tả",
+  "escCancel": "Hủy"
+}

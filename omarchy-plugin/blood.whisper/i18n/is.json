@@ -1,0 +1,18 @@
+{
+  "ready": "Tilbúið",
+  "listening": "Hlusta",
+  "stopped": "Stöðvað",
+  "nopack": "Ekkert pakki",
+  "loading": "Sæki...",
+  "packError": "Pakkavilla",
+  "activeLang": "VIRKT MÁL",
+  "installed": "UPPSETTIR PAKKAR",
+  "recShort": "Ráðlegt",
+  "dlPack": "Sækja pakka (38)",
+  "hidePacks": "Opinberir pakkar (skrolla ↕)",
+  "startD": "Ræsa daemon",
+  "stopRec": "Hætta við upptöku",
+  "dictate": "Orðræða núna",
+  "dictAction": "Orðræða",
+  "escCancel": "Hætta við"
+}

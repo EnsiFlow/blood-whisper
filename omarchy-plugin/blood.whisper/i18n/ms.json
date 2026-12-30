@@ -1,0 +1,18 @@
+{
+  "ready": "Sedia",
+  "listening": "Mendengar",
+  "stopped": "Dihentikan",
+  "nopack": "Tiada pakej",
+  "loading": "Memuat turun...",
+  "packError": "Ralat pakej",
+  "activeLang": "BAHASA AKTIF",
+  "installed": "PAKEJ YANG DIPASANG",
+  "recShort": "Disyorkan",
+  "dlPack": "Muat turun pakej (38)",
+  "hidePacks": "Pakej rasmi (skrol ↕)",
+  "startD": "Mulakan daemon",
+  "stopRec": "Hentikan rakaman",
+  "dictate": "Dikte sekarang",
+  "dictAction": "Dikte",
+  "escCancel": "Batal"
+}

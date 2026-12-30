@@ -1,0 +1,18 @@
+{
+  "ready": "מוכן",
+  "listening": "מקשיב",
+  "stopped": "נעצר",
+  "nopack": "אין חבילה",
+  "loading": "מוריד...",
+  "packError": "שגיאת חבילה",
+  "activeLang": "שפה פעילה",
+  "installed": "חבילות מותקנות",
+  "recShort": "מומלץ",
+  "dlPack": "הורד חבילה (38)",
+  "hidePacks": "חבילות רשמיות (גלול ↕)",
+  "startD": "הפעל דהמון",
+  "stopRec": "עצור הקלטה",
+  "dictate": "הדיקטה עכשיו",
+  "dictAction": "הדיקטה",
+  "escCancel": "בטל"
+}

@@ -1,0 +1,18 @@
+{
+  "ready": "Siap",
+  "listening": "Mendengarkan",
+  "stopped": "Berhenti",
+  "nopack": "Tidak ada paket",
+  "loading": "Mengunduh...",
+  "packError": "Kesalahan paket",
+  "activeLang": "BAHASA AKTIF",
+  "installed": "PAKET YANG TERPASANG",
+  "recShort": "Direkomendasikan",
+  "dlPack": "Unduh paket (38)",
+  "hidePacks": "Paket resmi (gulir ↕)",
+  "startD": "Mulai daemon",
+  "stopRec": "Hentikan perekaman",
+  "dictate": "Dikte sekarang",
+  "dictAction": "Dikte",
+  "escCancel": "Batal"
+}

@@ -1,0 +1,18 @@
+{
+  "ready": "Klar",
+  "listening": "Lytter",
+  "stopped": "Stoppet",
+  "nopack": "Ingen pakke",
+  "loading": "Henter ned...",
+  "packError": "Pakkefejl",
+  "activeLang": "AKTIVT SPROG",
+  "installed": "INSTALLEREDE PAKKER",
+  "recShort": "Anbefalet",
+  "dlPack": "Hent en pakke (38)",
+  "hidePacks": "Officielle pakker (rull ↕)",
+  "startD": "Start daemon",
+  "stopRec": "Stop optagelse",
+  "dictate": "Diktér nu",
+  "dictAction": "Diktér",
+  "escCancel": "Annullér"
+}

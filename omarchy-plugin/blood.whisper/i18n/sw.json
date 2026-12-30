@@ -1,0 +1,18 @@
+{
+  "ready": "Tayari",
+  "listening": "Nasikiliza",
+  "stopped": "Imetoka",
+  "nopack": "Hakuna kifurushi",
+  "loading": "Inapakuliwa...",
+  "packError": "Hitilafu ya kifurushi",
+  "activeLang": "LUGHA INAYOTUMIKA",
+  "installed": "VIFURUSHI VILIVYOINSTALLIWA",
+  "recShort": "Inapendekezwa",
+  "dlPack": "Pakulia kifurushi (38)",
+  "hidePacks": "Vifurushi rasmi (teleza ↕)",
+  "startD": "Anzisha daemon",
+  "stopRec": "Sitisha kurekodi",
+  "dictate": "Andika kwa sauti sasa",
+  "dictAction": "Andika kwa sauti",
+  "escCancel": "Ghairi"
+}

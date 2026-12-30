@@ -1,0 +1,18 @@
+{
+  "ready": "Handa na",
+  "listening": "Nakikinig",
+  "stopped": "Napahinto",
+  "nopack": "Walang pack",
+  "loading": "Nagda-download...",
+  "packError": "Error ng pack",
+  "activeLang": "AKTIBONG WIKA",
+  "installed": "MGA ININSTALL NA PACK",
+  "recShort": "Inirerekomenda",
+  "dlPack": "I-download ang pack (38)",
+  "hidePacks": "Mga opisyal na pack (i-scroll ↕)",
+  "startD": "Simulan ang daemon",
+  "stopRec": "Ihinto ang pagre-record",
+  "dictate": "Magdikta ngayon",
+  "dictAction": "Magdikta",
+  "escCancel": "Kanselahin"
+}
