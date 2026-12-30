@@ -1,32 +1,65 @@
 #!/usr/bin/env bash
 set -e
-export PATH="$HOME/.blood/bin:$PATH"
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BIN_DIR="$HOME/.local/bin"
 PLUGIN_DIR="$HOME/.config/omarchy/plugins/blood.whisper"
+SHELL_JSON="$HOME/.config/omarchy/shell.json"
 
-echo "==> 1. Compilation du binaire blood-whisper..."
-cd "$REPO_DIR"
-blood build blood_whisper.main -o ./blood-whisper
+echo "==> 1. Vérification des dépendances système..."
+for pkg in libpulse wl-clipboard wtype; do
+  if ! pacman -Qi "$pkg" >/dev/null 2>&1; then
+    sudo env OMARCHY_ALLOW_DIRECT_PACMAN=1 pacman -S --noconfirm "$pkg"
+  fi
+done
 
-echo "==> 2. Installation du binaire dans $BIN_DIR..."
+echo "==> 2. Recherche du compilateur Blood..."
+BLOOD_BIN=$(find "$HOME/.blood" /usr /opt -name blood -type f -executable 2>/dev/null | head -n 1)
+if [ -z "$BLOOD_BIN" ]; then
+  echo "Erreur : compilateur Blood introuvable. Installez Blood d'abord."
+  exit 1
+fi
 mkdir -p "$BIN_DIR"
-pkill -9 -x blood-whisper 2>/dev/null || true
+rm -f "$BIN_DIR/blood"
+ln -s "$BLOOD_BIN" "$BIN_DIR/blood"
+
+echo "==> 3. Compilation du binaire autonome..."
+cd "$REPO_DIR"
+"$BLOOD_BIN" build blood_whisper.main -o ./blood-whisper
+
+echo "==> 4. Installation du binaire dans $BIN_DIR..."
+pkill -9 -f "blood-whisper" 2>/dev/null || true
 rm -f "$BIN_DIR/blood-whisper"
 cp ./blood-whisper "$BIN_DIR/blood-whisper"
 chmod +x "$BIN_DIR/blood-whisper"
 
-echo "==> 3. Installation du plugin Quickshell Omarchy..."
+echo "==> 5. Installation du plugin Quickshell Omarchy..."
 mkdir -p "$PLUGIN_DIR"
 cp "$REPO_DIR/omarchy-plugin/blood.whisper/"* "$PLUGIN_DIR/"
 
-echo "==> 4. Configuration Hyprland (autostart & raccourci Alt_R)..."
+if [ -f "$SHELL_JSON" ]; then
+  python3 -c '
+import json, os
+p = os.path.expanduser("~/.config/omarchy/shell.json")
+with open(p, "r") as f:
+    data = json.load(f)
+right = data.setdefault("bar", {}).setdefault("layout", {}).setdefault("right", [])
+if not any(item.get("id") == "blood.whisper" for item in right):
+    right.insert(1, {"id": "blood.whisper"})
+plugins = data.setdefault("plugins", [])
+if not any(item.get("id") == "blood.whisper" for item in plugins):
+    plugins.append({"id": "blood.whisper"})
+with open(p, "w") as f:
+    json.dump(data, f, indent=2)
+'
+fi
+
+echo "==> 6. Configuration Hyprland (autostart & raccourcis)..."
 AUTOSTART="$HOME/.config/hypr/autostart.lua"
 BINDINGS="$HOME/.config/hypr/bindings.lua"
 
 if [ -f "$AUTOSTART" ] && ! grep -q "blood-whisper" "$AUTOSTART"; then
-  echo 'o.launch_on_start("/home/ensy/.local/bin/blood-whisper daemon")' >> "$AUTOSTART"
+  echo "o.launch_on_start(\"$BIN_DIR/blood-whisper daemon\")" >> "$AUTOSTART"
 fi
 
 if [ -f "$BINDINGS" ] && ! grep -q "blood-whisper" "$BINDINGS"; then
@@ -35,12 +68,14 @@ if [ -f "$BINDINGS" ] && ! grep -q "blood-whisper" "$BINDINGS"; then
 -- Blood Whisper Push-to-Talk (Alt Droite)
 hl.bind("Alt_R", hl.dsp.exec_cmd("blood-whisper start"), { ignore_mods = true })
 hl.bind("Alt_R", hl.dsp.exec_cmd("blood-whisper stop"), { release = true, ignore_mods = true })
+hl.bind("Escape", hl.dsp.exec_cmd("blood-whisper cancel"))
 LUA
 fi
 
-echo "==> 5. Redémarrage du démon et du shell Omarchy..."
+echo "==> 7. Démarrage du démon et rechargement d'Omarchy..."
 hyprctl reload 2>/dev/null || true
-uwsm app -- "$BIN_DIR/blood-whisper" daemon >/dev/null 2>&1 &
+hyprctl dispatch "hl.dsp.exec_cmd('$BIN_DIR/blood-whisper daemon')" >/dev/null 2>&1
+sleep 1.2
 omarchy-restart-shell 2>/dev/null || true
 
-echo "Installation terminée ! Pensez à vérifier que \"blood.whisper\" est ajouté dans ~/.config/omarchy/shell.json."
+echo "Installation complète terminée !"
