@@ -161,7 +161,9 @@ BarWidget {
   function formatElapsed(sec) {
     var m = Math.floor(sec / 60)
     var s = sec % 60
-    return m + ":" + (s < 10 ? "0" : "") + s
+    return Commons.I18n.formatNumber(m) + ":"
+      + (s < 10 ? Commons.I18n.formatNumber(0) : "")
+      + Commons.I18n.formatNumber(s)
   }
 
   property string whisperState: "offline"
