@@ -1,3 +1,224 @@
-version https://git-lfs.github.com/spec/v1
-oid sha256:e5c018ac00896beb04b7986f82a6ec0b3b85b9c0ae562e83fca391b05b91d6b6
-size 3015
+#include <pulse/simple.h>
+#include <pulse/error.h>
+#include <pthread.h>
+#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdint.h>
+#include <time.h>
+
+#define SAMPLE_RATE 16000
+#define CHUNK_SAMPLES 160
+#define PREBUF_SAMPLES 4800
+#define MAX_REC_SAMPLES (SAMPLE_RATE * 120)
+
+#define AUDIO_OK 0
+#define AUDIO_ERR 1
+#define AUDIO_TOO_LONG 2
+
+static pthread_t g_thread;
+static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t g_stop_cond = PTHREAD_COND_INITIALIZER;
+static int g_running = 0;
+static int g_recording = 0;
+static int g_worker_done = 0;
+static int g_stream_error = 0;
+static int g_read_error = 0;
+static int g_too_long = 0;
+static unsigned long g_stop_seq = 0;
+static unsigned long g_stop_ack = 0;
+static float g_prebuf[PREBUF_SAMPLES];
+static unsigned long g_pre_pos = 0;
+static int g_pre_full = 0;
+static float *g_rec = NULL;
+static unsigned long g_rec_len = 0;
+
+static void *audio_worker(void *arg) {
+    pa_simple *pa = (pa_simple *)arg;
+    pthread_mutex_lock(&g_lock);
+    if (!pa) {
+        g_stream_error = 1;
+        g_recording = 0;
+        g_worker_done = 1;
+        g_stop_ack = g_stop_seq;
+        pthread_cond_broadcast(&g_stop_cond);
+        pthread_mutex_unlock(&g_lock);
+        return NULL;
+    }
+    pthread_mutex_unlock(&g_lock);
+
+    int16_t buf[CHUNK_SAMPLES];
+    int err = 0;
+    while (g_running) {
+        if (pa_simple_read(pa, buf, sizeof(buf), &err) < 0) {
+            fprintf(stderr, "blood-whisper: audio read error: %s\n", pa_strerror(err));
+            pthread_mutex_lock(&g_lock);
+            g_read_error = 1;
+            g_recording = 0;
+            g_worker_done = 1;
+            g_stop_ack = g_stop_seq;
+            pthread_cond_broadcast(&g_stop_cond);
+            pthread_mutex_unlock(&g_lock);
+            break;
+        }
+        pthread_mutex_lock(&g_lock);
+        for (int i = 0; i < CHUNK_SAMPLES; i++) {
+            float s = (float)buf[i] / 32768.0f;
+            if (g_recording) {
+                if (g_rec_len >= MAX_REC_SAMPLES) {
+                    g_too_long = 1;
+                    g_recording = 0;
+                    break;
+                }
+                g_rec[g_rec_len++] = s;
+            } else {
+                g_prebuf[g_pre_pos++] = s;
+                if (g_pre_pos >= PREBUF_SAMPLES) { g_pre_pos = 0; g_pre_full = 1; }
+            }
+        }
+        if (!g_recording) {
+            g_stop_ack = g_stop_seq;
+            pthread_cond_broadcast(&g_stop_cond);
+        }
+        pthread_mutex_unlock(&g_lock);
+    }
+    pthread_mutex_lock(&g_lock);
+    g_recording = 0;
+    g_worker_done = 1;
+    g_stop_ack = g_stop_seq;
+    pthread_cond_broadcast(&g_stop_cond);
+    pthread_mutex_unlock(&g_lock);
+    pa_simple_free(pa);
+    return NULL;
+}
+
+int blood_whisper_audio_init(void) {
+    if (g_running) return 1;
+    g_rec = (float *)malloc(MAX_REC_SAMPLES * sizeof(float));
+    if (!g_rec) return 0;
+
+    pa_sample_spec ss = { PA_SAMPLE_S16LE, SAMPLE_RATE, 1 };
+    pa_buffer_attr attr;
+    memset(&attr, 0, sizeof(attr));
+    attr.maxlength = (uint32_t)-1;
+    attr.fragsize = CHUNK_SAMPLES * sizeof(int16_t);
+
+    int pa_err = 0;
+    pa_simple *pa = pa_simple_new(NULL, "blood-whisper", PA_STREAM_RECORD, NULL, "record", &ss, NULL, &attr, &pa_err);
+    if (!pa) fprintf(stderr, "blood-whisper: audio stream error: %s\n", pa_strerror(pa_err));
+
+    pthread_mutex_lock(&g_lock);
+    g_running = 1;
+    g_recording = 0;
+    g_worker_done = 0;
+    g_stream_error = 0;
+    g_read_error = 0;
+    g_too_long = 0;
+    g_pre_pos = 0;
+    g_pre_full = 0;
+    g_stop_seq = 0;
+    g_stop_ack = 0;
+    if (!pa) g_stream_error = 1;
+    pthread_mutex_unlock(&g_lock);
+
+    if (pthread_create(&g_thread, NULL, audio_worker, pa) != 0) {
+        pthread_mutex_lock(&g_lock);
+        g_running = 0;
+        pthread_mutex_unlock(&g_lock);
+        if (pa) pa_simple_free(pa);
+        free(g_rec);
+        g_rec = NULL;
+        return 0;
+    }
+    return 1;
+}
+
+int blood_whisper_audio_start(void) {
+    pthread_mutex_lock(&g_lock);
+    if (!g_running) {
+        pthread_mutex_unlock(&g_lock);
+        return AUDIO_ERR;
+    }
+    int rc = g_stream_error ? AUDIO_ERR : AUDIO_OK;
+    g_rec_len = 0;
+    if (g_pre_full) {
+        unsigned long tail = PREBUF_SAMPLES - g_pre_pos;
+        memcpy(g_rec, g_prebuf + g_pre_pos, tail * sizeof(float));
+        memcpy(g_rec + tail, g_prebuf, g_pre_pos * sizeof(float));
+        g_rec_len = PREBUF_SAMPLES;
+    } else if (g_pre_pos > 0) {
+        memcpy(g_rec, g_prebuf, g_pre_pos * sizeof(float));
+        g_rec_len = g_pre_pos;
+    }
+    g_pre_pos = 0;
+    g_pre_full = 0;
+    g_read_error = 0;
+    g_too_long = 0;
+    g_recording = 1;
+    pthread_mutex_unlock(&g_lock);
+    return rc;
+}
+
+int blood_whisper_audio_stop(void) {
+    pthread_mutex_lock(&g_lock);
+    g_recording = 0;
+    g_stop_seq++;
+    if (g_worker_done) g_stop_ack = g_stop_seq;
+    pthread_cond_broadcast(&g_stop_cond);
+    pthread_mutex_unlock(&g_lock);
+    return 1;
+}
+
+int blood_whisper_audio_copy(float *dst, unsigned long capacity, unsigned long *out_len) {
+    if (!dst || !out_len) return AUDIO_ERR;
+    *out_len = 0;
+    pthread_mutex_lock(&g_lock);
+    if (!g_worker_done) {
+        struct timespec deadline = { time(NULL) + 2, 0 };
+        while (g_stop_ack < g_stop_seq && !g_worker_done) {
+            if (pthread_cond_timedwait(&g_stop_cond, &g_lock, &deadline) == ETIMEDOUT) {
+                g_read_error = 1;
+                break;
+            }
+        }
+    }
+    int rc = AUDIO_OK;
+    if (g_stream_error || g_read_error) rc = AUDIO_ERR;
+    else if (g_too_long || capacity < g_rec_len) rc = AUDIO_TOO_LONG;
+    if (rc == AUDIO_OK && g_rec_len > 0) {
+        memcpy(dst, g_rec, g_rec_len * sizeof(float));
+        *out_len = g_rec_len;
+    }
+    pthread_mutex_unlock(&g_lock);
+    return rc;
+}
+
+const float *blood_whisper_audio_ptr(void) {
+    pthread_mutex_lock(&g_lock);
+    const float *p = g_rec;
+    pthread_mutex_unlock(&g_lock);
+    return p;
+}
+
+unsigned long blood_whisper_audio_len(void) {
+    pthread_mutex_lock(&g_lock);
+    unsigned long n = g_rec_len;
+    pthread_mutex_unlock(&g_lock);
+    return n;
+}
+
+void blood_whisper_audio_shutdown(void) {
+    pthread_mutex_lock(&g_lock);
+    if (!g_running) {
+        pthread_mutex_unlock(&g_lock);
+        return;
+    }
+    g_running = 0;
+    g_recording = 0;
+    pthread_cond_broadcast(&g_stop_cond);
+    pthread_mutex_unlock(&g_lock);
+    pthread_join(g_thread, NULL);
+    free(g_rec);
+    g_rec = NULL;
+}
