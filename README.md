@@ -13,11 +13,11 @@ Written in **Blood** and **C**, it embeds the **TinyASR** neural engine (Telegra
 
 ### Real-Time Streaming Preview & Final Paste
 
-While dictating, the active window glows with a translucent red border and the floating capsule at the bottom center expands to show the live, unpunctuated transcription as you speak. On release, the final punctuated text is pasted at the cursor.
+While you hold **Right Alt** and speak, the active window glows with a translucent red border and the floating capsule at the bottom center expands to show the live transcription as it is recognized word by word. The moment you release **Right Alt**, the final punctuated text is pasted at the cursor — as visible in the terminal on the right.
 
-| Live Partial Transcription | Compact Capsule & Pasted Result |
+| Active Dictation (`Right Alt` held) | After Release — Final Text Pasted |
 | :---: | :---: |
-| ![Expanded capsule with live partial transcription](assets/screenshot-2.png) | ![Compact capsule and final text pasted into the terminal](assets/screenshot-3.png) |
+| ![Capsule expanded with live transcription while dictating](assets/screenshot-2.png) | ![Final text pasted into the omp terminal after release](assets/screenshot-3.png) |
 ---
 
 ## Features
