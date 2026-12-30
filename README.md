@@ -1,114 +1,117 @@
 # Blood Whisper
 
-**Blood Whisper** est un utilitaire de dictée vocale ultra-rapide et 100 % hors-ligne pour Linux (**Hyprland** / **Omarchy**), inspiré de Superwhisper.
+**Blood Whisper** is an ultra-fast, 100% offline speech-to-text utility for Linux (**Hyprland** / **Omarchy**), inspired by Superwhisper.
 
-Écrit en **Blood** et **C**, il s'appuie sur le moteur neuronal **TinyASR** (le moteur vocal de Telegram Desktop) et s'intègre nativement dans la barre supérieure d'Omarchy (**Quickshell**) avec un gestionnaire graphique de **38 packs de langues officiels**.
+Written in **Blood** and **C**, it embeds the **TinyASR** neural engine (Telegram Desktop's voice recognition engine) and integrates natively into the Omarchy top bar (**Quickshell**) with a built-in graphical manager for **38 official language packs**.
 
 ---
 
-## Aperçu
+## Preview
 
-### Panneau natif Omarchy (Sélecteur de langue & 38 packs officiels)
-![Panneau Blood Whisper dans Omarchy](assets/screenshot-1.png)
+### Native Omarchy Panel (Language Switcher & 38 Official Packs)
+![Blood Whisper Omarchy Panel](assets/screenshot-1.png)
 
-### Indicateur visuel Hyprland (Fenêtre au repos vs Dictée active avec halo rouge ciblé)
+### Hyprland Visual Feedback (Idle Window vs Active Dictation Glow)
 
-| Fenêtre active au repos | Dictée en cours (`Right Alt` maintenu) |
+| Idle Window | Active Dictation (`Right Alt` held) |
 | :---: | :---: |
-| ![Fenêtre normale](assets/screenshot-2.png) | ![Fenêtre avec bordure et halo rouge](assets/screenshot-3.png) |
+| ![Idle Window](assets/screenshot-2.png) | ![Window with Red Border & Glow](assets/screenshot-3.png) |
 
 ---
 
-## Fonctionnalités
+## Features
 
-- **100 % Local & Hors-ligne :** Aucune donnée envoyée dans le cloud. Tout s'exécute en local en RAM avec une latence quasi nulle.
-- **Panneau natif Omarchy (Quickshell) :**
-  - **Interface multilingue automatique (8 langues) :** S'adapte automatiquement à la locale du PC (`en`, `fr`, `de`, `es`, `it`, `pt`, `ru`, `ja`).
-  - **Pack recommandé auto-détecté :** Détecte la langue de votre système (`LANG` / `LC_ALL`) pour suggérer et installer le pack idéal en un clic.
-  - **Gestionnaire complet des 38 packs officiels Telegram / TinyASR :** Téléchargez, basculez ou supprimez n'importe quel pack de langues directement depuis le menu (avec infobulles détaillées au survol).
-- **Capture audio temps réel en RAM (`PulseAudio` / `PipeWire`) :** Thread C dédié (`pulse.c`) à faible latence (10 ms) avec un **pré-buffer circulaire de 300 ms** en RAM pour ne jamais couper la première syllabe.
-- **Push-to-Talk Hyprland sans décalage :**
-  - Maintenir **Right Alt (`Alt_R`)** : illumine la fenêtre active d'une bordure et d'un halo rouge translucide (`decoration.shadow.color_inactive` transparent) sans redimensionner la fenêtre.
-  - Relâcher **Right Alt (`Alt_R`)** : transcrit avec ponctuation automatique (`tinypar.tpar`) et colle directement au curseur.
-  - **Échap (`Esc`)** : annule la dictée en cours.
-- **Collage intelligent Wayland :** Utilise `wl-copy` + `wtype`, en basculant automatiquement sur `Ctrl+Shift+V` dans les terminaux (`foot`, `ghostty`, `kitty`, `alacritty`, `wezterm`) et `Ctrl+V` dans les navigateurs et éditeurs.
+- **100% Local & Offline:** Zero cloud requests. Everything runs locally in RAM with near-zero latency.
+- **Native Omarchy Panel (Quickshell):**
+  - **Auto-localized UI (8 languages):** Automatically adapts to your OS locale (`en`, `fr`, `de`, `es`, `it`, `pt`, `ru`, `ja`).
+  - **Smart Recommended Pack:** Detects your system `LANG` / `LC_ALL` to suggest and install the matching language pack in one click.
+  - **Full 38-Pack Manager:** Download, switch, or delete any official Telegram / TinyASR language pack directly from the popup menu (with localized tooltips on hover).
+- **Zero-Latency RAM Audio Capture (`PulseAudio` / `PipeWire`):** Dedicated C thread (`pulse.c`) with a **300 ms circular pre-buffer** in RAM so the first syllable is never clipped.
+- **Layout-Safe Hyprland Push-to-Talk:**
+  - Hold **Right Alt (`Alt_R`)**: highlights the active window with a translucent red border and targeted shadow glow without shifting window geometry.
+  - Release **Right Alt (`Alt_R`)**: transcribes with automatic punctuation (`tinypar.tpar`) and pastes directly at the cursor.
+  - **Escape (`Esc`)**: cancels the ongoing recording.
+- **Smart Wayland Paste:** Uses `wl-copy` + `wtype`, automatically switching to `Ctrl+Shift+V` in terminals (`foot`, `ghostty`, `kitty`, `alacritty`, `wezterm`) and `Ctrl+V` in browsers and editors.
 
 ---
 
-## Architecture du projet
+## Prerequisites
+
+- **OS:** Arch Linux / Omarchy (Wayland + Hyprland 0.55+ Lua)
+- **Blood Compiler (`v0.0.26+`):** Required to build the native binary from source. Install Blood first:
+  ```bash
+  curl -fsSL https://githubusercontent.com | sh
+  ```
+- **Build & Runtime Dependencies:** `clang`, `libpulse`, `wl-clipboard`, `wtype`, `curl`, `gzip` (automatically checked and installed by `./install.sh`).
+
+---
+
+## Quick Installation
+
+```bash
+git clone https://github.com/EnsiFlow/blood-whisper.git
+cd blood-whisper
+chmod +x install.sh
+./install.sh
+```
+
+*(Replace `ensy` with your GitHub username if you forked the repository.)*
+
+The `install.sh` script automates the entire setup:
+1. Installs missing system packages (`libpulse`, `wl-clipboard`, `wtype`).
+2. Locates the `blood` compiler, links it into `~/.local/bin/blood`, and compiles the standalone binary.
+3. Installs `~/.local/bin/blood-whisper` and deploys the Quickshell plugin to `~/.config/omarchy/plugins/blood.whisper` (and registers it in `~/.config/omarchy/shell.json`).
+4. Configures autostart (`~/.config/hypr/autostart.lua`) and Push-to-Talk keybindings (`~/.config/hypr/bindings.lua`).
+5. Starts the background daemon and restarts the Omarchy shell.
+
+*(On first launch, click the microphone icon in the top bar and select **Recommended** to download the speech pack matching your system locale).*
+
+---
+
+## Project Architecture
 
 ```text
 blood-whisper/
-├── main.blood              # Démon Unix socket, IPC Hyprland, gestion des packs & transcription
-├── pulse.c                 # Thread C de capture audio temps réel (libpulse-simple + pré-buffer 300 ms)
-├── models.c                # Données binaires embarquées (VAD + ponctuation + sons WAV)
-├── sounds.c                # Effets sonores embarqués (start, stop, cancel, error)
-├── tinyasr.h               # En-têtes C de la bibliothèque TinyASR
-├── libtinyasr.a            # Bibliothèque statique TinyASR
-├── package.blood           # Configuration du paquet et de l'édition de liens Blood
-├── install.sh              # Script complet de compilation, installation et configuration Omarchy
-├── assets/                 # Captures d'écran du panneau et de l'indicateur visuel Hyprland
-├── models/                 # Modèles sources de base
-├── sounds/                 # Fichiers audio WAV sources
+├── main.blood              # Unix socket daemon, Hyprland IPC, pack manager & transcription
+├── pulse.c                 # Real-time C audio capture thread (libpulse-simple + 300ms pre-buffer)
+├── models.c                # Embedded binary assets (Silero VAD + punctuation model)
+├── sounds.c                # Embedded WAV feedback sounds (start, stop, cancel, error)
+├── tinyasr.h               # TinyASR C header bindings
+├── libtinyasr.a            # Precompiled TinyASR static library
+├── package.blood           # Blood package & linker configuration
+├── install.sh              # End-to-end build, install, and Omarchy setup script
+├── assets/                 # README preview screenshots
 └── omarchy-plugin/
-    └── blood.whisper/      # Plugin Quickshell pour la barre supérieure Omarchy
+    └── blood.whisper/      # Native Quickshell widget & popup panel for Omarchy
         ├── manifest.json
         └── BarWidget.qml
 ```
 
 ---
 
-## Prérequis
+## CLI Reference
 
-- **Système :** Arch Linux / Omarchy (Wayland + Hyprland 0.55+ Lua)
-- **Compilateur :** [Blood](https://github.com) (`v0.0.26+`) et `clang`
-- **Paquets système :** `libpulse`, `wl-clipboard`, `wtype`, `curl`, `gzip` (installés automatiquement par `install.sh`)
+Every feature is accessible from the Omarchy bar popup, or via CLI commands:
 
----
-
-## Installation rapide
-
-```bash
-git clone https://github.com
-cd blood-whisper
-chmod +x install.sh
-./install.sh
-```
-
-Le script `install.sh` automatise toutes les étapes :
-1. Installe les dépendances système manquantes (`libpulse`, `wl-clipboard`, `wtype`).
-2. Compile le binaire autonome et l'installe dans `~/.local/bin/blood-whisper`.
-3. Déploie le plugin Quickshell dans `~/.config/omarchy/plugins/blood.whisper` et l'ajoute à `~/.config/omarchy/shell.json`.
-4. Configure le démarrage automatique (`~/.config/hypr/autostart.lua`) et les raccourcis Push-to-Talk (`~/.config/hypr/bindings.lua`).
-5. Démarre le démon en arrière-plan et recharge la barre Omarchy.
-
-*(Au premier lancement, ouvrez simplement l'icône micro dans votre barre supérieure et cliquez sur **Recommended** pour télécharger le pack vocal correspondant à la langue de votre PC).*
-
----
-
-## Utilisation en ligne de commande (CLI)
-
-Toutes les actions sont accessibles depuis le panneau graphique Omarchy, mais peuvent également être pilotées via le terminal :
-
-| Commande | Description |
+| Command | Description |
 | :--- | :--- |
-| `blood-whisper daemon` | Démarre le démon en arrière-plan (idempotent). |
-| `blood-whisper start` | Active le halo rouge Hyprland et démarre la capture audio. |
-| `blood-whisper stop` | Restaure la fenêtre, draine le tampon, transcrit et colle au curseur. |
-| `blood-whisper cancel` | Annule la dictée en cours sans transcrire. |
-| `blood-whisper status` | Retourne l'état et la langue active en JSON (`{"status":"idle","lang":"fr"}`). |
-| `blood-whisper langs` | Liste les langues disponibles dans le pack actif. |
-| `blood-whisper set-lang <code>` | Change la langue de transcription active (`fr`, `en`, `de`, `es`, etc.). |
-| `blood-whisper packs` | Liste les packs installés sur le disque et le pack actif. |
-| `blood-whisper install-auto` | Télécharge automatiquement le pack officiel correspondant à la variable `LANG` du PC. |
-| `blood-whisper install-lang <pack>` | Télécharge et active un pack officiel depuis [dkaraush/tinyasr](https://github.com). |
-| `blood-whisper remove-lang <pack>` | Supprime un pack installé et bascule sur le suivant s'il en reste un. |
-| `blood-whisper quit` | Arrête proprement le démon et libère la mémoire. |
+| `blood-whisper daemon` | Starts the background daemon (idempotent). |
+| `blood-whisper start` | Enables the red Hyprland border/glow and starts capturing audio. |
+| `blood-whisper stop` | Restores window styling, drains audio buffer, transcribes, and pastes at cursor. |
+| `blood-whisper cancel` | Cancels recording without transcribing. |
+| `blood-whisper status` | Prints current daemon state and active language as JSON (`{"status":"idle","lang":"en"}`). |
+| `blood-whisper langs` | Lists available languages in the currently loaded pack. |
+| `blood-whisper set-lang <code>` | Switches the active transcription language (`en`, `fr`, `de`, `es`, etc.). |
+| `blood-whisper packs` | Lists locally installed packs and the active pack. |
+| `blood-whisper install-auto` | Downloads and activates the official pack matching your system `LANG`. |
+| `blood-whisper install-lang <pack>` | Downloads and activates an official pack from [dkaraush/tinyasr](https://github.com). |
+| `blood-whisper remove-lang <pack>` | Deletes an installed pack and falls back to another installed pack if available. |
+| `blood-whisper quit` | Cleanly shuts down the daemon and frees memory. |
 
 ---
 
-## Performances & Mémoire
+## Performance & Memory
 
-- **Empreinte RAM :** ~60 Mo au repos (modèle TinyASR actif + buffer circulaire audio statique de 7,7 Mo, zéro fuite mémoire).
-- **Pré-buffer circulaire :** 300 ms (`4800` échantillons à 16 kHz) conservés en permanence en RAM pour une capture instantanée dès l'appui sur la touche.
-- **Taille du binaire :** ~52,7 Mo (exécutable natif autonome).
+- **RAM Footprint:** ~60 MB idle (active TinyASR model + fixed 7.7 MB static audio ring/capture buffer, zero memory leaks).
+- **Circular Pre-Buffer:** 300 ms (`4800` samples at 16 kHz) kept continuously in RAM for instant capture on key press.
+- **Binary Size:** ~52.7 MB standalone native executable.
