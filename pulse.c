@@ -9,6 +9,7 @@
 #include <stdint.h>
 #include <time.h>
 #include <math.h>
+#include "tinyasr.h"
 
 #define SAMPLE_RATE 16000
 #define CHUNK_SAMPLES 160
@@ -36,6 +37,7 @@ static unsigned long g_pre_pos = 0;
 static int g_pre_full = 0;
 static float *g_rec = NULL;
 static unsigned long g_rec_len = 0;
+static unsigned long g_drain_pos = 0; /* next sample not yet drained for streaming */
 
 static void *audio_worker(void *arg) {
     pa_simple *pa = (pa_simple *)arg;
@@ -172,6 +174,7 @@ int blood_whisper_audio_start(void) {
     g_pre_full = 0;
     g_read_error = 0;
     g_too_long = 0;
+    g_drain_pos = 0;
     atomic_store(&g_recording, 1);
     pthread_mutex_unlock(&g_lock);
     return rc;
@@ -221,6 +224,39 @@ const float *blood_whisper_audio_ptr(void) {
 
 float blood_whisper_audio_level(void) {
     return atomic_load(&g_level);
+}
+
+/* Copy only samples appended since the last drain, advancing the cursor.
+   The full g_rec buffer is kept untouched for the final transcription. */
+int blood_whisper_audio_drain_new(float *dst, unsigned long capacity, unsigned long *out_len) {
+    if (!dst || !out_len) return AUDIO_ERR;
+    *out_len = 0;
+    pthread_mutex_lock(&g_lock);
+    unsigned long avail = g_rec_len > g_drain_pos ? g_rec_len - g_drain_pos : 0;
+    unsigned long n = avail < capacity ? avail : capacity;
+    if (n > 0) {
+        memcpy(dst, g_rec + g_drain_pos, n * sizeof(float));
+        g_drain_pos += n;
+        *out_len = n;
+    }
+    pthread_mutex_unlock(&g_lock);
+    return AUDIO_OK;
+}
+
+/* Streaming session glue: keeps the TinyASR callback signature (a clock
+   function pointer) in C, so main.blood can drive sessions through plain
+   u64 handles like tinyasr_file. clock is NULL (no timestamps needed). */
+tinyasr_session *blood_whisper_stream_new(tinyasr_models *m, const char *lang, char *err, size_t err_len) {
+    return tinyasr_session_new(m, lang, NULL, 0, 0, err, err_len);
+}
+const char *blood_whisper_stream_push(tinyasr_session *s, const float *pcm, size_t n) {
+    return tinyasr_session_push(s, pcm, n);
+}
+const char *blood_whisper_stream_finish(tinyasr_session *s) {
+    return tinyasr_session_finish(s);
+}
+void blood_whisper_stream_free(tinyasr_session *s) {
+    tinyasr_session_free(s);
 }
 
 unsigned long blood_whisper_audio_len(void) {
