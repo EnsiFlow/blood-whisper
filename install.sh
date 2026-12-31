@@ -28,7 +28,12 @@ if [ -f "$SCRIPT_DIR/main.blood" ] && command -v blood >/dev/null 2>&1; then
 else
   echo "==> 2. Téléchargement de la dernière version précompilée..."
   TMP_DIR="$(mktemp -d)"
-  RELEASE_URL="https://github.com/$REPO_SLUG/releases/latest/download/blood-whisper-linux-x86_64.tar.gz"
+  case "$(uname -m)" in
+    aarch64|arm64) ASSET="blood-whisper-linux-aarch64.tar.gz" ;;
+    x86_64|amd64)  ASSET="blood-whisper-linux-x86_64.tar.gz" ;;
+    *) echo "Architecture non supportée : $(uname -m)"; exit 1 ;;
+  esac
+  RELEASE_URL="https://github.com/$REPO_SLUG/releases/latest/download/$ASSET"
   curl -fL --proto '=https' "$RELEASE_URL" | tar -xz -C "$TMP_DIR"
   BIN_SRC="$TMP_DIR/blood-whisper"
   PLUGIN_SRC="$TMP_DIR/omarchy-plugin/blood.whisper"

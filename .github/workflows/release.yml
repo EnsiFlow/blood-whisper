@@ -71,3 +71,56 @@ jobs:
           name: Blood Whisper (${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'Latest Build' }})
           prerelease: false
           files: blood-whisper-linux-x86_64.tar.gz
+
+  build-linux-arm64:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install system build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang libpulse-dev curl tar gzip
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build TinyASR static library for arm64
+        run: |
+          git clone --depth 1 https://github.com/dkaraush/tinyasr.git /tmp/tinyasr-src
+          cd /tmp/tinyasr-src
+          cargo build --release --features c-api
+          cp target/release/libtinyasr.a "$GITHUB_WORKSPACE/"
+          cp include/tinyasr.h "$GITHUB_WORKSPACE/"
+
+      - name: Install Blood compiler
+        run: |
+          curl -fsSL https://blood-lang.org/install.sh | sh
+          echo "$HOME/.blood/bin" >> $GITHUB_PATH
+
+      - name: Check & Test Blood code
+        run: |
+          blood check
+          blood test
+
+      - name: Build release binary
+        run: |
+          blood build blood_whisper.main -o ./blood-whisper
+          chmod +x ./blood-whisper
+
+      - name: Package release archive
+        run: |
+          mkdir -p dist/omarchy-plugin
+          cp ./blood-whisper dist/
+          cp -r omarchy-plugin/blood.whisper dist/omarchy-plugin/
+          cp install.sh uninstall.sh README.md dist/
+          tar -czf blood-whisper-linux-aarch64.tar.gz -C dist .
+
+      - name: Publish to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'latest' }}
+          name: Blood Whisper (${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'Latest Build' }})
+          prerelease: false
+          files: blood-whisper-linux-aarch64.tar.gz
