@@ -100,11 +100,15 @@ jobs:
           echo "$HOME/.blood/bin" >> $GITHUB_PATH
 
       - name: Check & Test Blood code
+        env:
+          BLOOD_CC: clang
         run: |
           blood check
           blood test
 
       - name: Build release binary
+        env:
+          BLOOD_CC: clang
         run: |
           blood build blood_whisper.main -o ./blood-whisper
           chmod +x ./blood-whisper
