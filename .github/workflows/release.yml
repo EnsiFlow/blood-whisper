@@ -101,14 +101,14 @@ jobs:
 
       - name: Check & Test Blood code
         env:
-          BLOOD_CC: clang
+          BLOOD_CC: /usr/bin/clang
         run: |
           blood check
           blood test
 
       - name: Build release binary
         env:
-          BLOOD_CC: clang
+          BLOOD_CC: /usr/bin/clang
         run: |
           blood build blood_whisper.main -o ./blood-whisper
           chmod +x ./blood-whisper
