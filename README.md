@@ -6,6 +6,11 @@ Written in **Blood** and **C**, it embeds the **TinyASR** neural engine (adapted
 
 ---
 
+<p align="center">
+  <img src="assets/header.png" alt="Blood Whisper Banner" width="100%" />
+  <img src="assets/logo.png" alt="Blood Whisper Banner" width="100%" />
+</p>
+
 ## Preview
 
 ### Native Omarchy Panel (Language Switcher & 38 Official Packs)
