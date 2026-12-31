@@ -19,7 +19,7 @@ jobs:
       - name: Install system build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang libpulse-dev curl tar gzip qt6-tools-dev-tools
+          sudo apt-get install -y clang libpulse-dev curl tar gzip qt6-tools-dev-tools qt6-declarative-dev
 
       - name: Install Blood compiler
         run: |
@@ -46,7 +46,10 @@ jobs:
       - name: qmllint plugin QML
         env:
           OMARCHY_PATH: ${{ runner.temp }}/omarchy
-        run: qmllint -I "$OMARCHY_PATH/shell" omarchy-plugin/blood.whisper/*.qml
+        run: |
+          QMLLINT="$(command -v qmllint || command -v qmllint6 || find /usr/lib/qt6/bin /usr/lib/*-linux-gnu/qt6/bin -name 'qmllint*' 2>/dev/null | head -1)"
+          test -n "$QMLLINT" || { echo "qmllint not found"; exit 1; }
+          "$QMLLINT" -I "$OMARCHY_PATH/shell" omarchy-plugin/blood.whisper/*.qml
 
       - name: Build release binary
         run: |
