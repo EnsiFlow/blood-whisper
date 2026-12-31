@@ -19,7 +19,7 @@ jobs:
       - name: Install system build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang libpulse-dev curl tar gzip
+          sudo apt-get install -y clang libpulse-dev curl tar gzip qt6-tools-dev-tools
 
       - name: Install Blood compiler
         run: |
@@ -30,6 +30,23 @@ jobs:
         run: |
           blood check
           blood test
+
+      - name: Fetch Omarchy shell sources for qmllint
+        env:
+          OMARCHY_PATH: ${{ runner.temp }}/omarchy
+        run: |
+          git init "$OMARCHY_PATH"
+          cd "$OMARCHY_PATH"
+          git remote add origin https://github.com/omacom/omarchy.git
+          git sparse-checkout init --no-cone
+          git sparse-checkout set shell/
+          git fetch --depth 1 origin quattro
+          git checkout FETCH_HEAD
+
+      - name: qmllint plugin QML
+        env:
+          OMARCHY_PATH: ${{ runner.temp }}/omarchy
+        run: qmllint -I "$OMARCHY_PATH/shell" omarchy-plugin/blood.whisper/*.qml
 
       - name: Build release binary
         run: |

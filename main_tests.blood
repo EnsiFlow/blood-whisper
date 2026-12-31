@@ -29,3 +29,59 @@ test "sockaddr_un bounds" {
         .None => assert true,
     }
 }
+
+test "json_string escapes" {
+    assert blood_whisper.json_string("hello") == "\"hello\""
+    assert blood_whisper.json_string("") == "\"\""
+    assert blood_whisper.json_string("say \"hi\"") == "\"say \\\"hi\\\"\""
+    assert blood_whisper.json_string("a\\b") == "\"a\\\\b\""
+    assert blood_whisper.json_string("a\nb") == "\"a\\nb\""
+    assert blood_whisper.json_string("a\tb") == "\"a\\tb\""
+}
+
+test "words_text joins words" {
+    assert blood_whisper.words_text(std.json.Cursor.new(std.bytes.of_str("[{\"text\":\"Hello\"},{\"text\":\",\"},{\"text\":\"World\"}]"))) == "Hello , World"
+    assert blood_whisper.words_text(std.json.Cursor.new(std.bytes.of_str("[]"))) == ""
+    assert blood_whisper.words_text(std.json.Cursor.new(std.bytes.of_str("[{\"text\":\"\"},{\"start\":0.5}]"))) == ""
+    assert blood_whisper.words_text(std.json.Cursor.new(std.bytes.of_str("[{\"text\":\"one\"}]"))) == "one"
+}
+
+test "valid_pack_name rejects dots and separators" {
+    assert !blood_whisper.valid_pack_name("a.b")
+    assert !blood_whisper.valid_pack_name("..")
+    assert !blood_whisper.valid_pack_name("fr/de")
+    assert !blood_whisper.valid_pack_name("fr de")
+    assert blood_whisper.valid_pack_name("fr-de-2")
+    assert !blood_whisper.valid_pack_name("fr\\de")
+}
+
+test "format_level boundaries" {
+    assert blood_whisper.format_level(0.09) == "0.09"
+    assert blood_whisper.format_level(0.1) == "0.10"
+    assert blood_whisper.format_level(0.99) == "0.99"
+    assert blood_whisper.format_level(99.9) == "1.00"
+    assert blood_whisper.format_level(-100.0) == "0.00"
+}
+
+test "sockaddr_un boundary 107 vs 108" {
+    let p107 = "/tmp/".clone()
+    for _ in 0..97 { p107.push("a") }
+    p107.push(".sock")
+    assert p107.len() == 107
+    match blood_whisper.sockaddr_un(p107) {
+        .Some(v) => assert v.1 == 110,
+        .None => assert false,
+    }
+    let p108 = "/tmp/".clone()
+    for _ in 0..98 { p108.push("a") }
+    p108.push(".sock")
+    assert p108.len() == 108
+    match blood_whisper.sockaddr_un(p108) {
+        .Some(_) => assert false,
+        .None => assert true,
+    }
+    match blood_whisper.sockaddr_un("") {
+        .Some(v) => assert v.1 == 3,
+        .None => assert false,
+    }
+}
