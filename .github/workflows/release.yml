@@ -86,8 +86,13 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
+      - name: Install Clang 19
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-19
+
       - name: Point cc at clang (Blood invokes `cc` on Linux)
-        run: sudo ln -sf /usr/bin/clang /usr/bin/cc
+        run: sudo ln -sf /usr/bin/clang-19 /usr/bin/cc
 
       - name: Build TinyASR static library for arm64
         run: |
@@ -104,14 +109,16 @@ jobs:
 
       - name: Check & Test Blood code
         env:
-          CC: clang
+          CC: clang-19
+          CFLAGS: "-std=c23"
         run: |
           blood check
           blood test
 
       - name: Build release binary
         env:
-          CC: clang
+          CC: clang-19
+          CFLAGS: "-std=c23"
         run: |
           blood build blood_whisper.main -o ./blood-whisper
           chmod +x ./blood-whisper
