@@ -1,0 +1,18 @@
+{
+  "ready": "就绪",
+  "listening": "正在聆听",
+  "stopped": "已停止",
+  "nopack": "无数据包",
+  "loading": "正在下载...",
+  "packError": "数据包错误",
+  "activeLang": "活动语言",
+  "installed": "已安装的数据包",
+  "recShort": "推荐",
+  "dlPack": "下载数据包 (38)",
+  "hidePacks": "官方数据包（滚动 ↕）",
+  "startD": "启动守护进程",
+  "stopRec": "停止录音",
+  "dictate": "现在口述",
+  "dictAction": "口述",
+  "escCancel": "取消"
+}

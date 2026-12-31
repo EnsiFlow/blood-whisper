@@ -1,0 +1,18 @@
+{
+  "ready": "Pronto",
+  "listening": "In ascolto",
+  "stopped": "Fermo",
+  "nopack": "Nessun pacchetto",
+  "loading": "Scaricamento...",
+  "packError": "Errore pacchetto",
+  "activeLang": "LINGUA ATTIVA",
+  "installed": "PACCHETTI INSTALLATI",
+  "recShort": "Consigliato",
+  "dlPack": "Scarica pacchetto (38)",
+  "hidePacks": "Pacchetti ufficiali (↕)",
+  "startD": "Avvia demone",
+  "stopRec": "Ferma registrazione",
+  "dictate": "Detta ora",
+  "dictAction": "Dettare",
+  "escCancel": "Annulla"
+}

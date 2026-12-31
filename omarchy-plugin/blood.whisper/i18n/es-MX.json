@@ -1,0 +1,18 @@
+{
+  "ready": "Listo",
+  "listening": "Escuchando",
+  "stopped": "Detenido",
+  "nopack": "Sin paquete",
+  "loading": "Descargando...",
+  "packError": "Error de paquete",
+  "activeLang": "IDIOMA ACTIVO",
+  "installed": "PAQUETES INSTALADOS",
+  "recShort": "Recomendado",
+  "dlPack": "Descargar paquete (38)",
+  "hidePacks": "Paquetes oficiales (↕)",
+  "startD": "Iniciar servicio",
+  "stopRec": "Detener grabación",
+  "dictate": "Dictar ahora",
+  "dictAction": "Dictar",
+  "escCancel": "Cancelar"
+}

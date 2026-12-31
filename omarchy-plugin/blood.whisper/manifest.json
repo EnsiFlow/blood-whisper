@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "blood.whisper",
+  "name": "Blood Whisper",
+  "version": "1.1.0",
+  "author": "ensy",
+  "description": "Dictée vocale locale TinyASR avec panneau de langues",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Blood Whisper",
+    "description": "Dictée vocale locale TinyASR",
+    "category": "Audio",
+    "defaultSection": "right",
+    "allowMultiple": false
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "ready": "Prêt",
+  "listening": "En écoute",
+  "stopped": "Arrêté",
+  "nopack": "Sans pack",
+  "loading": "Téléchargement...",
+  "packError": "Erreur pack",
+  "activeLang": "LANGUE ACTIVE",
+  "installed": "PACKS INSTALLÉS",
+  "recShort": "Recommandé",
+  "dlPack": "Télécharger un pack (38)",
+  "hidePacks": "Packs officiels (défiler ↕)",
+  "startD": "Démarrer le démon",
+  "stopRec": "Arrêter l'enregistrement",
+  "dictate": "Dicter maintenant",
+  "dictAction": "Dicter",
+  "escCancel": "Annuler"
+}

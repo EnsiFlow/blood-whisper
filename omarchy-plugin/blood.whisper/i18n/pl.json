@@ -1,0 +1,18 @@
+{
+  "ready": "Gotowe",
+  "listening": "Słucham",
+  "stopped": "Zatrzymano",
+  "nopack": "Brak pakietu",
+  "loading": "Pobieranie...",
+  "packError": "Błąd pakietu",
+  "activeLang": "AKTYWNY JĘZYK",
+  "installed": "ZAINSTALOWANE PAKIETY",
+  "recShort": "Polecany",
+  "dlPack": "Pobierz pakiet (38)",
+  "hidePacks": "Pakiety oficjalne (przewiń ↕)",
+  "startD": "Uruchom demona",
+  "stopRec": "Zatrzymaj nagrywanie",
+  "dictate": "Dyktuj teraz",
+  "dictAction": "Dyktuj",
+  "escCancel": "Anuluj"
+}

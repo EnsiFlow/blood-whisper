@@ -1,0 +1,18 @@
+{
+  "ready": "Pripravené",
+  "listening": "Počúvam",
+  "stopped": "Zastavené",
+  "nopack": "Žiadny balíček",
+  "loading": "Sťahovanie...",
+  "packError": "Chyba balíčka",
+  "activeLang": "AKTÍVNY JAZYK",
+  "installed": "INŠTALOVANÉ BALÍČKY",
+  "recShort": "Odporúčané",
+  "dlPack": "Stiahnuť balíček (38)",
+  "hidePacks": "Oficiálne balíčky (posúvajte ↕)",
+  "startD": "Spustiť daemon",
+  "stopRec": "Zastaviť nahrávku",
+  "dictate": "Diktovať teraz",
+  "dictAction": "Diktovať",
+  "escCancel": "Zrušiť"
+}

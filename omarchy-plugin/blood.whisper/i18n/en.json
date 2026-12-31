@@ -1,0 +1,18 @@
+{
+  "ready": "Ready",
+  "listening": "Listening",
+  "stopped": "Stopped",
+  "nopack": "No pack",
+  "loading": "Downloading...",
+  "packError": "Pack error",
+  "activeLang": "ACTIVE LANGUAGE",
+  "installed": "INSTALLED PACKS",
+  "recShort": "Recommended",
+  "dlPack": "Download a pack (38)",
+  "hidePacks": "Official packs (scroll ↕)",
+  "startD": "Start daemon",
+  "stopRec": "Stop recording",
+  "dictate": "Dictate now",
+  "dictAction": "Dictate",
+  "escCancel": "Cancel"
+}

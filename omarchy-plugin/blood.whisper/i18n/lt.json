@@ -1,0 +1,18 @@
+{
+  "ready": "Parengtas",
+  "listening": "Klausau",
+  "stopped": "Sustabdyta",
+  "nopack": "Nėra paketo",
+  "loading": "Įkeliama...",
+  "packError": "Paketo klaida",
+  "activeLang": "AKTYVIOJI KALBA",
+  "installed": "ĮDIEGTI PAKETAI",
+  "recShort": "Rekomenduojamas",
+  "dlPack": "Parsisiųsti paketą (38)",
+  "hidePacks": "Oficialūs paketai (slinkite ↕)",
+  "startD": "Paleisti demoną",
+  "stopRec": "Sustabdyti įrašymą",
+  "dictate": "Diktuoti dabar",
+  "dictAction": "Diktuoti",
+  "escCancel": "Atšaukti"
+}

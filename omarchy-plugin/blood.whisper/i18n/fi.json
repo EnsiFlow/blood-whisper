@@ -1,0 +1,18 @@
+{
+  "ready": "Valmis",
+  "listening": "Kuuntelen",
+  "stopped": "Pysäytetty",
+  "nopack": "Ei pakettia",
+  "loading": "Ladataan...",
+  "packError": "Paketti virhe",
+  "activeLang": "AKTIIVINEN KIELI",
+  "installed": "ASENNETUT PAKETIT",
+  "recShort": "Suositeltu",
+  "dlPack": "Lataa paketti (38)",
+  "hidePacks": "Viralliset paketit (selaa ↕)",
+  "startD": "Käynnistä daemon",
+  "stopRec": "Pysäytä tallennus",
+  "dictate": "Diktoi nyt",
+  "dictAction": "Diktoi",
+  "escCancel": "Peruuta"
+}
