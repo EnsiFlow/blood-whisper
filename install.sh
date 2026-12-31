@@ -8,7 +8,7 @@ SHELL_JSON="$HOME/.config/omarchy/shell.json"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || pwd)"
 
 echo "==> 1. Vérification des dépendances système..."
-for pkg in libpulse pulseaudio-utils wl-clipboard wtype curl gzip tar; do
+for pkg in libpulse wl-clipboard wtype curl gzip tar; do
   if ! pacman -Qi "$pkg" >/dev/null 2>&1; then
     sudo env OMARCHY_ALLOW_DIRECT_PACMAN=1 pacman -S --noconfirm "$pkg"
   fi
