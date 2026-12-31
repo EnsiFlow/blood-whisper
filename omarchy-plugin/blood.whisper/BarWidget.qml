@@ -169,6 +169,10 @@ BarWidget {
   property string whisperState: "offline"
   property string currentLang: ""
   property real audioLevel: 0.0
+  property real smoothLevel: root.audioLevel
+  Behavior on smoothLevel {
+    NumberAnimation { duration: Style.duration(60); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
+  }
   property string partialText: ""
   property string lastTranscript: ""
   property bool justCopied: false
@@ -379,9 +383,11 @@ BarWidget {
     }
     onExited: function(code) {
       if (code !== 0) root.whisperState = "offline"
-      if (root.pendingRefresh) {
+      if (root.pendingRefresh && !root.isRecording) {
         root.pendingRefresh = false
-        root.triggerStatus()
+        Qt.callLater(root.triggerStatus)
+      } else {
+        root.pendingRefresh = false
       }
     }
   }
@@ -442,7 +448,7 @@ BarWidget {
     // Zero idle polling: runs only during active dictation to animate the
     // live waveform and drive do_tick(). State changes are pushed by the
     // daemon via `omarchy-shell -q blood.whisper refresh`.
-    interval: 50
+    interval: 75
     repeat: true
     running: root.isRecording
     onTriggered: root.triggerStatus()
@@ -781,6 +787,7 @@ BarWidget {
         anchors.left: cancelBtn.right
         anchors.leftMargin: Style.space(9)
         anchors.verticalCenter: parent.verticalCenter
+        height: Style.space(22)
         spacing: 2.5
 
         Repeater {
@@ -789,14 +796,11 @@ BarWidget {
             required property int index
             readonly property real profile: Math.sin((index + 1) / 12 * Math.PI)
             readonly property real wobble: 0.72 + 0.28 * Math.sin(index * 0.9 + root.wavePhase)
-            anchors.verticalCenter: parent.verticalCenter
+            y: (parent.height - height) / 2
             width: 2.5
             radius: width / 2
             color: root.recordingSeconds >= 105 ? root.warningAmber : Commons.Color.foreground
-            height: Style.space(4) + root.audioLevel * Style.space(16) * profile * wobble
-            Behavior on height {
-              NumberAnimation { duration: Style.duration(60); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
-            }
+            height: Style.space(4) + root.smoothLevel * Style.space(16) * profile * wobble
           }
         }
       }
