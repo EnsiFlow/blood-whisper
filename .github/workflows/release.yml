@@ -86,6 +86,9 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
+      - name: Point cc at clang (Blood invokes `cc` on Linux)
+        run: sudo ln -sf /usr/bin/clang /usr/bin/cc
+
       - name: Build TinyASR static library for arm64
         run: |
           git clone --depth 1 https://github.com/dkaraush/tinyasr.git /tmp/tinyasr-src
