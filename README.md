@@ -60,7 +60,7 @@ While you hold **Right Alt** and speak, the active window glows with a transluce
 
 ## Quick Installation
 
-### One-Line Install (Prebuilt Binary — No Blood Compiler Required)
+### One-Line Install (Prebuilt Binary — No Blood Compiler Required, x86_64 & arm64)
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/EnsiFlow/blood-whisper/main/install.sh | bash
@@ -104,7 +104,7 @@ blood-whisper/
 ├── install.sh              # Build/download, install, and Omarchy/Hyprland setup script
 ├── uninstall.sh            # Clean removal of binary, plugin, packs, cache, and config
 ├── .github/
-│   └── workflows/release.yml  # Automated release builds on push to main
+│   └── workflows/release.yml  # Automated x86_64 & arm64 release builds on push to main
 ├── assets/                 # README screenshots
 ├── models/                 # Source VAD (silero_vad.onnx) & punctuation (tinypar.tpar) models
 ├── sounds/                 # Source WAV feedback audio files
