@@ -11,9 +11,8 @@
 Please report security vulnerabilities privately — do not open a public
 GitHub issue for them.
 
-- **Email:** ensy@ensy-ax15 (maintainer)
 - **GitHub:** Use the [Security Advisories](https://github.com/EnsiFlow/blood-whisper/security/advisories/new)
-  form on this repository.
+  form on this repository (private, maintainer-only visibility).
 
 Please include:
 
