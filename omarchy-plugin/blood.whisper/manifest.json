@@ -4,6 +4,7 @@
   "name": "Blood Whisper",
   "version": "1.1.0",
   "author": "ensy",
+  "license": "MIT",
   "description": "Dictée vocale locale TinyASR avec panneau de langues",
   "kinds": [
     "bar-widget"
